@@ -347,6 +347,7 @@ def test_custom_application_title(monkeypatch):
     )
 
 
+
 # ==========================================================
 # 6. ПЕРЕВІРКА ЗАРЕЄСТРОВАНИХ МАРШРУТІВ
 # ==========================================================
@@ -365,12 +366,16 @@ def test_application_routes(application):
         "/redoc"
     }
 
+    # Отримання маршрутів, які мають атрибут path
     routes = {
         route.path
         for route in application.routes
+        if hasattr(route, "path")
     }
 
+    # Перевірка наявності всіх службових маршрутів
     assert expected.issubset(routes)
+
 
 
 # ==========================================================
@@ -531,6 +536,7 @@ def test_prometheus_metrics(client):
     )
 
 
+
 # ==========================================================
 # 11. ПЕРЕВІРКА APPLICATION FACTORY
 # ==========================================================
@@ -551,14 +557,15 @@ def test_application_factory():
 
     assert first.title == second.title
 
-    first_routes = {
-        route.path
-        for route in first.routes
-    }
+    # Отримання REST API-маршрутів через OpenAPI
+    first_routes = set(
+        first.openapi()["paths"]
+    )
 
-    second_routes = {
-        route.path
-        for route in second.routes
-    }
+    second_routes = set(
+        second.openapi()["paths"]
+    )
 
+    # Перевірка однакового набору REST API-маршрутів
     assert first_routes == second_routes
+

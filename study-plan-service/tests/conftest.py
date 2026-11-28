@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from config import Settings, get_settings
 from dependencies import get_current_user_id
 
+from contextlib import ExitStack
 
 # ==========================================================
 # 1. ТЕСТОВА КОНФІГУРАЦІЯ
@@ -172,3 +173,41 @@ def other_user_client(
             get_current_user_id,
             None
         )
+
+
+# ==========================================================
+# 5. ФАБРИКА НЕЗАЛЕЖНИХ ТЕСТОВИХ HTTP-КЛІЄНТІВ
+# ==========================================================
+
+@pytest.fixture
+def client_factory(test_settings):
+    """Створення незалежних HTTP-клієнтів для різних користувачів."""
+
+    with patch("logging_config.dictConfig"):
+
+        from main import create_app
+
+    with ExitStack() as stack:
+
+        def create_client(user_id: UUID | None = None):
+
+            # Кожен клієнт отримує окремий застосунок
+            application = create_app()
+
+            # Підміна автентифікації лише в тестовому середовищі
+            if user_id is not None:
+
+                application.dependency_overrides[
+                    get_current_user_id
+                ] = lambda: user_id
+
+            # Очищення підмін після завершення тесту
+            stack.callback(
+                application.dependency_overrides.clear
+            )
+
+            return stack.enter_context(
+                TestClient(application)
+            )
+
+        yield create_client

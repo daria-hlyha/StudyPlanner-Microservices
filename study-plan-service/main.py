@@ -26,6 +26,35 @@ from exceptions import (
 from logging_config import configure_logging
 from schemas.common import ErrorResponse
 
+from routers.dictionaries import router as dictionaries_router
+
+from routers.subjects import router as subjects_router
+
+from routers.plans import router as plans_router
+
+from routers.plan_subjects import router as plan_subjects_router
+
+from routers.subject_class_types import router as subject_class_types_router
+
+from routers.modules import router as modules_router
+
+from routers.tasks import router as tasks_router
+
+from routers.classes import router as classes_router
+
+from routers.sessions import router as sessions_router
+
+from routers.events import router as events_router
+
+from routers.calendar import router as calendar_router
+
+
+
+
+
+
+
+
 
 logger = logging.getLogger(__name__)
 
@@ -172,12 +201,27 @@ def create_app() -> FastAPI:
         responses=unavailable_response
     )(check_rabbitmq)
 
-    # Тут підключатимуться предметні маршрутизатори
+    
+    # Реєстрація предметних маршрутизаторів
+    application.include_router(dictionaries_router)
+    application.include_router(subjects_router)
+    application.include_router(plans_router)
+    application.include_router(plan_subjects_router)
+    application.include_router(subject_class_types_router)
+    application.include_router(modules_router)
+    application.include_router(tasks_router)
+    application.include_router(classes_router)
+    application.include_router(sessions_router)
+    application.include_router(events_router)
+    application.include_router(calendar_router)
 
     # Підключення моніторингу Prometheus
     Instrumentator().instrument(application).expose(application)
 
     return application
+
+
+
 
 
 # ==========================================================
