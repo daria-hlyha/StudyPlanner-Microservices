@@ -3,7 +3,8 @@
 Спільні залежності Study Plan Service.
 
 Модуль забезпечує єдиний механізм отримання
-ідентифікатора користувача та параметрів пагінації.
+ідентифікатора автентифікованого користувача
+та параметрів пагінації.
 """
 
 from dataclasses import dataclass
@@ -16,10 +17,9 @@ from fastapi.security import (
     HTTPBearer
 )
 
-from exceptions import (
-    UnauthorizedError,
-    ServiceUnavailableError
-)
+from config import get_settings
+from exceptions import UnauthorizedError
+from security import verify_access_token
 
 
 # ==========================================================
@@ -42,9 +42,17 @@ def get_current_user_id(
     if credentials is None or not credentials.credentials:
         raise UnauthorizedError()
 
-    # До інтеграції перевірки JWT доступ залишається закритим
-    raise ServiceUnavailableError(
-        "Authentication service unavailable"
+    # Перевірка схеми автентифікації
+    if credentials.scheme.lower() != "bearer":
+        raise UnauthorizedError()
+
+    # Отримання централізованої конфігурації
+    settings = get_settings()
+
+    # Перевірка JWT та отримання UUID користувача
+    return verify_access_token(
+        token=credentials.credentials,
+        settings=settings
     )
 
 

@@ -12,6 +12,14 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+
+from prometheus_client import (
+    CollectorRegistry,
+    ProcessCollector,
+    PlatformCollector,
+    GCCollector
+)
+
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from config import get_settings
@@ -215,8 +223,18 @@ def create_app() -> FastAPI:
     application.include_router(events_router)
     application.include_router(calendar_router)
 
+    # Створення окремого реєстру метрик для застосунку
+    registry = CollectorRegistry(auto_describe=True)
+
+    # Реєстрація стандартних системних метрик
+    ProcessCollector(registry=registry)
+    PlatformCollector(registry=registry)
+    GCCollector(registry=registry)
+
     # Підключення моніторингу Prometheus
-    Instrumentator().instrument(application).expose(application)
+    Instrumentator(
+        registry=registry
+    ).instrument(application).expose(application)
 
     return application
 

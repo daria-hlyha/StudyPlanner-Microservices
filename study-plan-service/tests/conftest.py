@@ -49,7 +49,14 @@ def test_settings(monkeypatch):
         "DB_USER": "test_user",
         "DB_PASSWORD": "test_db_password",
         "RABBITMQ_USER": "test_user",
-        "RABBITMQ_PASSWORD": "test_rabbitmq_password"
+        "RABBITMQ_PASSWORD": "test_rabbitmq_password",
+
+        # Параметри тестової JWT-автентифікації
+        "JWT_SECRET_KEY": "test-only-jwt-secret-key-not-for-production",
+        "JWT_ALGORITHM": "HS256",
+        "JWT_ISSUER": "studyplanner-auth",
+        "JWT_AUDIENCE": "studyplanner-api",
+        "JWT_ACCESS_TOKEN_EXPIRE_MINUTES": "60"
     }
 
     for name, value in values.items():

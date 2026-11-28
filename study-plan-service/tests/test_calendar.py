@@ -911,7 +911,7 @@ def test_api_unverified_token(api_client):
         }
     )
 
-    assert response.status_code == 503
+    assert response.status_code == 401
 
 
 def test_calendar_openapi(test_app):

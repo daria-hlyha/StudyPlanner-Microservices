@@ -64,10 +64,23 @@ def test_configuration_structure(valid_settings):
         if field.is_required()
     }
 
-    assert len(Settings.model_fields) == 16
+    # Обов'язкові параметри конфігурації
     assert required_fields == set(valid_settings)
-    assert len(required_fields) == 7
 
+    # Параметри JWT-автентифікації
+    jwt_fields = {
+        "jwt_secret_key",
+        "jwt_algorithm",
+        "jwt_issuer",
+        "jwt_audience",
+        "jwt_access_token_expire_minutes"
+    }
+
+    # Перевірка наявності параметрів JWT
+    assert jwt_fields.issubset(Settings.model_fields)
+
+    # Параметри JWT мають визначені стандартні значення
+    assert jwt_fields.isdisjoint(required_fields)
 
 def test_default_values(valid_settings):
     """Перевірка стандартних значень конфігурації."""
@@ -140,12 +153,20 @@ def test_explicit_values_priority(monkeypatch, valid_settings):
 def test_unknown_environment_variable(monkeypatch, valid_settings):
     """Невідома змінна не повинна змінювати конфігурацію."""
 
+    # Отримання початкової конфігурації
+    original_settings = Settings(**valid_settings)
+
+    # Додавання невідомої змінної середовища
     monkeypatch.setenv("UNRELATED_TEST_SETTING", "test")
 
+    # Повторне отримання конфігурації
     settings = Settings(**valid_settings)
 
+    # Невідома змінна не повинна з'явитися в конфігурації
     assert "UNRELATED_TEST_SETTING" not in settings.model_dump()
-    assert len(settings.model_dump()) == 16
+
+    # Конфігурація повинна залишитися незмінною
+    assert settings.model_dump() == original_settings.model_dump()
 
 
 # ==========================================================
@@ -581,3 +602,161 @@ def test_dotenv_is_not_loaded(monkeypatch, tmp_path, valid_settings):
 
     assert settings.app_name == "Study Plan Service"
     assert settings.rabbitmq_port == 5672
+
+
+# ==========================================================
+# 15. ПЕРЕВІРКА КОНФІГУРАЦІЇ JWT
+# ==========================================================
+
+# Синтетичний ключ виключно для автоматизованого тестування
+TEST_JWT_SECRET = "test-only-jwt-secret-key-not-for-production"
+
+
+def test_jwt_default_settings(valid_settings):
+    """Перевірка стандартних параметрів JWT."""
+
+    settings = Settings(**valid_settings)
+
+    assert settings.jwt_secret_key is None
+    assert settings.jwt_algorithm == "HS256"
+    assert settings.jwt_issuer == "studyplanner-auth"
+    assert settings.jwt_audience == "studyplanner-api"
+    assert settings.jwt_access_token_expire_minutes == 60
+
+
+def test_jwt_environment_settings(monkeypatch, valid_settings):
+    """Отримання параметрів JWT зі змінних середовища."""
+
+    monkeypatch.setenv("JWT_SECRET_KEY", TEST_JWT_SECRET)
+    monkeypatch.setenv("JWT_ALGORITHM", "HS256")
+    monkeypatch.setenv("JWT_ISSUER", "test-auth")
+    monkeypatch.setenv("JWT_AUDIENCE", "test-api")
+    monkeypatch.setenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+
+    settings = Settings(**valid_settings)
+
+    assert settings.jwt_secret_key.get_secret_value() == TEST_JWT_SECRET
+    assert settings.jwt_algorithm == "HS256"
+    assert settings.jwt_issuer == "test-auth"
+    assert settings.jwt_audience == "test-api"
+    assert settings.jwt_access_token_expire_minutes == 30
+
+
+def test_jwt_secret_masking(valid_settings):
+    """Секретний ключ JWT не відображається відкритим текстом."""
+
+    valid_settings["jwt_secret_key"] = TEST_JWT_SECRET
+
+    settings = Settings(**valid_settings)
+
+    assert str(settings.jwt_secret_key) == "**********"
+    assert TEST_JWT_SECRET not in str(settings)
+    assert TEST_JWT_SECRET not in repr(settings)
+    assert TEST_JWT_SECRET not in settings.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "short-secret",
+        "a" * 31,
+        " " * 32,
+        " " + TEST_JWT_SECRET,
+        TEST_JWT_SECRET + " "
+    ]
+)
+def test_invalid_jwt_secret(valid_settings, value):
+    """Відхилення некоректного секретного ключа JWT."""
+
+    valid_settings["jwt_secret_key"] = value
+
+    with pytest.raises(ValidationError) as error:
+        Settings(**valid_settings)
+
+    assert any(
+        item["loc"] == ("jwt_secret_key",)
+        for item in error.value.errors(include_input=False)
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["none", "RS256", "HS384", "HS512", ""]
+)
+def test_invalid_jwt_algorithm(valid_settings, value):
+    """Відхилення алгоритмів поза визначеним контрактом."""
+
+    valid_settings["jwt_algorithm"] = value
+
+    with pytest.raises(ValidationError) as error:
+        Settings(**valid_settings)
+
+    assert any(
+        item["loc"] == ("jwt_algorithm",)
+        for item in error.value.errors(include_input=False)
+    )
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["jwt_issuer", "jwt_audience"]
+)
+@pytest.mark.parametrize(
+    "value",
+    ["", "   ", " value", "value "]
+)
+def test_invalid_jwt_text(valid_settings, field, value):
+    """Відхилення некоректного видавця або аудиторії."""
+
+    valid_settings[field] = value
+
+    with pytest.raises(ValidationError) as error:
+        Settings(**valid_settings)
+
+    assert any(
+        item["loc"] == (field,)
+        for item in error.value.errors(include_input=False)
+    )
+
+
+@pytest.mark.parametrize("value", [1, 60, 1440])
+def test_valid_jwt_expiration(valid_settings, value):
+    """Перевірка допустимого терміну дії токена."""
+
+    valid_settings["jwt_access_token_expire_minutes"] = value
+
+    settings = Settings(**valid_settings)
+
+    assert settings.jwt_access_token_expire_minutes == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [0, -1, 1441, 1.5, "invalid"]
+)
+def test_invalid_jwt_expiration(valid_settings, value):
+    """Відхилення некоректного терміну дії токена."""
+
+    valid_settings["jwt_access_token_expire_minutes"] = value
+
+    with pytest.raises(ValidationError) as error:
+        Settings(**valid_settings)
+
+    assert any(
+        item["loc"] == ("jwt_access_token_expire_minutes",)
+        for item in error.value.errors(include_input=False)
+    )
+
+
+def test_jwt_validation_error_masks_secret(valid_settings):
+    """Перевірка приховування ключа в повідомленні про помилку."""
+
+    invalid_secret = "private-short-test-secret"
+
+    valid_settings["jwt_secret_key"] = invalid_secret
+
+    with pytest.raises(ValidationError) as error:
+        Settings(**valid_settings)
+
+    assert invalid_secret not in str(error.value)

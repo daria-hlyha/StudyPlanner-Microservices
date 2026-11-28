@@ -7,7 +7,7 @@
 """
 
 from functools import lru_cache
-from typing import Self
+from typing import Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -98,6 +98,24 @@ class Settings(BaseSettings):
         gt=0
     )
 
+    # ------------------------------------------------------
+    # 1.6. Налаштування JWT-автентифікації
+    # ------------------------------------------------------
+
+    jwt_secret_key: SecretStr | None = None
+
+    jwt_algorithm: Literal["HS256"] = "HS256"
+
+    jwt_issuer: str = "studyplanner-auth"
+
+    jwt_audience: str = "studyplanner-api"
+
+    jwt_access_token_expire_minutes: int = Field(
+        default=60,
+        ge=1,
+        le=1440
+    )
+
     # ======================================================
     # 2. ВАЛІДАЦІЯ КОНФІГУРАЦІЙНИХ ПАРАМЕТРІВ
     # ======================================================
@@ -181,6 +199,57 @@ class Settings(BaseSettings):
             )
 
         return self
+
+
+    # ------------------------------------------------------
+    # 2.5. Перевірка секретного ключа JWT
+    # ------------------------------------------------------
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_secret_key(
+        cls,
+        value: SecretStr | None
+    ) -> SecretStr | None:
+        """Перевірка конфігурації секретного ключа JWT."""
+
+        # Відсутність ключа не відкриває доступ до ресурсів
+        if value is None:
+            return None
+
+        secret = value.get_secret_value()
+
+        # Перевірка мінімальної довжини ключа HS256
+        if len(secret.encode("utf-8")) < 32:
+            raise ValueError(
+                "Секретний ключ JWT повинен містити "
+                "щонайменше 32 байти."
+            )
+
+        # Заборона порожніх ключів та крайніх пробілів
+        if not secret.strip() or secret != secret.strip():
+            raise ValueError(
+                "Некоректний секретний ключ JWT."
+            )
+
+        return value
+
+    # ------------------------------------------------------
+    # 2.6. Перевірка видавця та аудиторії JWT
+    # ------------------------------------------------------
+
+    @field_validator("jwt_issuer", "jwt_audience")
+    @classmethod
+    def validate_jwt_text(cls, value: str) -> str:
+        """Перевірка текстових параметрів JWT."""
+
+        if not value or value != value.strip():
+            raise ValueError(
+                "Параметр JWT не може бути порожнім "
+                "або містити крайні пробіли."
+            )
+
+        return value
 
 
 # ==========================================================

@@ -4,12 +4,17 @@
 Study Plan Service.
 """
 
-from uuid import UUID
+from time import time
+from uuid import UUID, uuid4
 
 import pytest
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+from jose import jwt
+
+from config import get_settings
 
 from dependencies import (
     CurrentUserId,
@@ -51,8 +56,8 @@ def application():
 
 
 @pytest.fixture
-def client(application):
-    """Створення тестового HTTP-клієнта."""
+def client(application, test_settings):
+    """Створення HTTP-клієнта з ізольованою конфігурацією."""
 
     with TestClient(application) as test_client:
         yield test_client
@@ -130,6 +135,7 @@ def test_invalid_pagination(client, params):
     )
 
 
+
 # ==========================================================
 # 3. ПЕРЕВІРКА АВТЕНТИФІКАЦІЇ
 # ==========================================================
@@ -160,7 +166,33 @@ def test_missing_bearer_token(client, headers):
 
 
 def test_unverified_token_rejected(client):
-    """Неперевірений токен не надає доступу."""
+    """Некоректний JWT не надає доступу."""
+
+    response = client.get(
+        "/test-user",
+        headers={
+            "Authorization": "Bearer unverified-test-token"
+        }
+    )
+
+    assert response.status_code == 401
+
+    assert response.json() == {
+        "detail": "Authentication required"
+    }
+
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_missing_jwt_configuration(client, monkeypatch):
+    """Відсутність секретного ключа не відкриває доступ."""
+
+    monkeypatch.delenv(
+        "JWT_SECRET_KEY",
+        raising=False
+    )
+
+    get_settings.cache_clear()
 
     response = client.get(
         "/test-user",
@@ -174,6 +206,139 @@ def test_unverified_token_rejected(client):
     assert response.json() == {
         "detail": "Authentication service unavailable"
     }
+
+
+@pytest.fixture
+def access_token(test_settings, test_user_id):
+    """Створення JWT виключно для автоматизованого тестування."""
+
+    issued_at = int(time())
+
+    claims = {
+        "sub": str(test_user_id),
+        "iss": test_settings.jwt_issuer,
+        "aud": test_settings.jwt_audience,
+        "iat": issued_at,
+        "exp": issued_at + 3600,
+        "jti": str(uuid4()),
+        "token_type": "access"
+    }
+
+    return jwt.encode(
+        claims,
+        test_settings.jwt_secret_key.get_secret_value(),
+        algorithm=test_settings.jwt_algorithm
+    )
+
+
+@pytest.mark.parametrize(
+    "scheme",
+    ["Bearer", "bearer", "BEARER"]
+)
+def test_valid_access_token(
+    client,
+    access_token,
+    test_user_id,
+    scheme
+):
+    """Отримання UUID після успішної перевірки JWT."""
+
+    response = client.get(
+        "/test-user",
+        headers={
+            "Authorization": f"{scheme} {access_token}"
+        }
+    )
+
+    assert response.status_code == 200
+
+    assert response.json() == {
+        "user_id": str(test_user_id)
+    }
+
+
+def test_token_with_invalid_signature(
+    client,
+    test_settings,
+    test_user_id
+):
+    """JWT з некоректним підписом відхиляється."""
+
+    issued_at = int(time())
+
+    claims = {
+        "sub": str(test_user_id),
+        "iss": test_settings.jwt_issuer,
+        "aud": test_settings.jwt_audience,
+        "iat": issued_at,
+        "exp": issued_at + 3600,
+        "jti": str(uuid4()),
+        "token_type": "access"
+    }
+
+    # Окремий синтетичний ключ для негативного тесту
+    token = jwt.encode(
+        claims,
+        "different-test-key-not-for-production",
+        algorithm="HS256"
+    )
+
+    response = client.get(
+        "/test-user",
+        headers={
+            "Authorization": f"Bearer {token}"
+        }
+    )
+
+    assert response.status_code == 401
+
+    assert response.json() == {
+        "detail": "Authentication required"
+    }
+
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_expired_access_token(
+    client,
+    test_settings,
+    test_user_id
+):
+    """Прострочений JWT не надає доступу."""
+
+    current_time = int(time())
+
+    claims = {
+        "sub": str(test_user_id),
+        "iss": test_settings.jwt_issuer,
+        "aud": test_settings.jwt_audience,
+        "iat": current_time - 3600,
+        "exp": current_time - 1,
+        "jti": str(uuid4()),
+        "token_type": "access"
+    }
+
+    token = jwt.encode(
+        claims,
+        test_settings.jwt_secret_key.get_secret_value(),
+        algorithm=test_settings.jwt_algorithm
+    )
+
+    response = client.get(
+        "/test-user",
+        headers={
+            "Authorization": f"Bearer {token}"
+        }
+    )
+
+    assert response.status_code == 401
+
+    assert response.json() == {
+        "detail": "Authentication required"
+    }
+
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
 
 
 # ==========================================================
