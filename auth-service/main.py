@@ -1,21 +1,53 @@
-﻿
-from fastapi import FastAPI, Depends, HTTPException
-from sqlalchemy.orm import Session
-from sqlalchemy import text
-from database import get_db
-from rabbitmq import get_rabbitmq_connection
+﻿from contextlib import asynccontextmanager
+from fastapi import Depends, FastAPI, HTTPException
 from prometheus_fastapi_instrumentator import Instrumentator
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from database import Base, SessionLocal, engine, get_db
+from models import Role
+from rabbitmq import get_rabbitmq_connection
+from routers import auth, roles, users
 
-app = FastAPI(title="Auth Service")
+DEFAULT_ROLES = [
+    ("owner", "Власник навчального плану: повний доступ до створення, редагування та керування доступом"),
+    ("viewer", "Спостерігач: доступ лише для перегляду навчального плану та результатів виконання"),
+    ("commenter", "Коментатор: перегляд навчальних планів і досягнень та додавання коментарів"),
+]
 
 
-@app.get("/")
+def init_db():
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        for role_name, description in DEFAULT_ROLES:
+            exists = db.query(Role).filter(Role.name == role_name).first()
+            if not exists:
+                db.add(Role(name=role_name, description=description))
+        db.commit()
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(
+    title="Auth Service",
+    description="Мікросервіс автентифікації, авторизації, профілів та ролей StudyPlanner",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+
+@app.get("/", tags=["Health"])
 def home():
     return {"message": "Auth Service is running"}
 
 
-# Перевірка підключення до PostgreSQL
-@app.get("/db-check")
+@app.get("/db-check", tags=["Health"])
 def db_check(db: Session = Depends(get_db)):
     try:
         result = db.execute(
@@ -26,31 +58,30 @@ def db_check(db: Session = Depends(get_db)):
             "status": "connected",
             "user": result[0],
             "database": result[1],
-            "current_schema": result[2]
+            "current_schema": result[2],
         }
-
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail="Database connection error"
+            detail="Database connection error",
         )
 
 
-# Перевірка підключення до RabbitMQ
-@app.get("/rabbitmq-check")
+@app.get("/rabbitmq-check", tags=["Health"])
 def check_rabbitmq():
     try:
         connection = get_rabbitmq_connection()
         connection.close()
-
         return {"status": "connected"}
-
     except Exception:
         raise HTTPException(
             status_code=503,
-            detail="RabbitMQ connection error"
+            detail="RabbitMQ connection error",
         )
 
 
-# Збирання метрик FastAPI для Prometheus
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(roles.router)
+
 Instrumentator().instrument(app).expose(app)
