@@ -2,7 +2,9 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+import psycopg
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from database import get_connection
 from rabbitmq import get_rabbitmq_connection
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -25,7 +27,8 @@ app = FastAPI(
     title="Progress Service",
     description=(
         "Сервіс відстеження прогресу (d): відстеження завдань і модулів, "
-        "статуси завдань, розрахунок прогресу планів і досягнення цілей."
+        "статуси завдань, розрахунок прогресу планів і досягнення цілей. "
+        "Предметні маршрути вимагають JWT Bearer-токен (кнопка Authorize)."
     ),
     lifespan=lifespan,
 )
@@ -75,6 +78,12 @@ def check_rabbitmq():
             status_code=503,
             detail="RabbitMQ connection error"
         )
+
+
+# Недоступність бази даних під час виконання предметних запитів -> 503
+@app.exception_handler(psycopg.OperationalError)
+async def database_unavailable(request: Request, exc: psycopg.OperationalError):
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 
 
 # Предметна функціональність сервісу відстеження прогресу

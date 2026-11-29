@@ -3,3 +3,4 @@ uvicorn
 psycopg[binary]
 pika
 prometheus-fastapi-instrumentator
+python-jose[cryptography]==3.5.0
