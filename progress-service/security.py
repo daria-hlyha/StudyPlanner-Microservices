@@ -8,6 +8,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import jwt
 from jose.exceptions import JOSEError
 
+from auth_client import verify_token_with_auth_service
+
 
 # Перевірка JWT відповідно до спільного контракту автентифікації StudyPlanner
 # (study-plan-service/docs/authentication-contract.md)
@@ -72,8 +74,8 @@ def check_token_time(claims: dict, max_lifetime: int) -> None:
             raise unauthorized()
 
 
-# Перевірка JWT та отримання UUID користувача
-def verify_access_token(token: str) -> UUID:
+# Локальна перевірка JWT: повертає UUID користувача та jti токена
+def verify_access_token(token: str) -> tuple[UUID, UUID]:
     settings = get_jwt_settings()
 
     try:
@@ -104,8 +106,8 @@ def verify_access_token(token: str) -> UUID:
         raise unauthorized()
 
     check_token_time(claims, settings["max_lifetime"])
-    parse_uuid4(claims["jti"])
-    return parse_uuid4(claims["sub"])
+    token_id = parse_uuid4(claims["jti"])
+    return parse_uuid4(claims["sub"]), token_id
 
 
 # Залежність FastAPI: ідентифікатор поточного користувача
@@ -116,7 +118,15 @@ def get_current_user_id(
         raise unauthorized()
     if credentials.scheme.lower() != "bearer":
         raise unauthorized()
-    return verify_access_token(credentials.credentials)
+    token = credentials.credentials
+
+    # 1) Локальна криптографічна перевірка підпису та полів токена
+    user_id, token_id = verify_access_token(token)
+
+    # 2) Перевірка відкликання токена та активності користувача в Auth Service
+    verify_token_with_auth_service(token, user_id, token_id, unauthorized)
+
+    return user_id
 
 
 CurrentUserId = Annotated[UUID, Depends(get_current_user_id)]

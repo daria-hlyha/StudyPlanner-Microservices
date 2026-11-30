@@ -7,17 +7,16 @@ from time import time
 from uuid import uuid4
 
 from rabbitmq import get_rabbitmq_connection
-from test_tokens import make_token
+from test_tokens import logout, make_token, register_and_login
 
 
 # Автоматизоване тестування REST API Progress Service.
 # Запуск: docker compose exec progress-service python test_progress_api.py
 BASE_URL = "http://localhost:8000"
 
-USER_A = str(uuid4())
-USER_B = str(uuid4())
-TOKEN_A = make_token(USER_A)
-TOKEN_B = make_token(USER_B)
+# Справжні тестові користувачі та токени отримуються з Auth Service у setup()
+USER_A = USER_B = TOKEN_A = TOKEN_B = None
+DEFAULT = object()
 
 PLAN = str(uuid4())
 MODULE_1 = str(uuid4())
@@ -28,7 +27,9 @@ STANDALONE_TASK = str(uuid4())
 passed = 0
 
 
-def request(method, path, body=None, token=TOKEN_A, raw_auth=None):
+def request(method, path, body=None, token=DEFAULT, raw_auth=None):
+    if token is DEFAULT:
+        token = TOKEN_A
     headers = {"Content-Type": "application/json"}
     if raw_auth is not None:
         headers["Authorization"] = raw_auth
@@ -53,8 +54,17 @@ def check(name, condition):
     passed += 1
 
 
+def setup():
+    global USER_A, USER_B, TOKEN_A, TOKEN_B
+    USER_A, TOKEN_A = register_and_login("progress_test_a")
+    USER_B, TOKEN_B = register_and_login("progress_test_b")
+    print(f"Тестові користувачі Auth Service: A={USER_A}, B={USER_B}")
+
+
 def cleanup():
     for token in (TOKEN_A, TOKEN_B):
+        if token is None:
+            continue
         _, tasks = request("GET", "/tasks?limit=100", token=token)
         for task in tasks or []:
             request("DELETE", f"/tasks/{task['task_id']}", token=token)
@@ -78,6 +88,8 @@ def test_authentication():
         ("тип токена не access -> 401", dict(token=make_token(USER_A, token_type="refresh"))),
         ("sub не UUID -> 401", dict(token=make_token("123"))),
         ("відсутнє поле jti -> 401", dict(token=make_token(USER_A, jti=None))),
+        ("правильний підпис, але користувача немає в Auth Service -> 401",
+         dict(token=make_token(str(uuid4())))),
     ]
     for name, kwargs in cases:
         code, body = request("GET", path, **kwargs)
@@ -85,6 +97,10 @@ def test_authentication():
 
     code, _ = request("GET", "/db-check", token=None)
     check("службовий маршрут /db-check доступний без токена", code == 200)
+
+    code, body = request("GET", "/progress/me")
+    check("справжній токен Auth Service приймається -> 200",
+          code == 200 and body["user_id"] == USER_A)
 
 
 def test_tasks_and_statuses():
@@ -235,16 +251,32 @@ def test_event_format():
         connection.close()
 
 
+# Відкликаний токен: після виходу користувача (logout в Auth Service)
+# Progress Service має перестати приймати його токен.
+def test_revoked_token():
+    user_c, token_c = register_and_login("progress_test_c")
+    code, _ = request("GET", "/progress/me", token=token_c)
+    check("токен до виходу з облікового запису -> 200", code == 200)
+
+    check("вихід з облікового запису в Auth Service", logout(token_c) == 200)
+
+    code, body = request("GET", "/progress/me", token=token_c)
+    check("відкликаний токен після logout -> 401",
+          code == 401 and body == {"detail": "Not authenticated"})
+
+
 def main():
     try:
+        setup()
         test_authentication()
         test_tasks_and_statuses()
         goal_id = test_progress_and_goals()
         test_isolation(goal_id)
         test_event_format()
+        test_revoked_token()
         print(f"Progress API test: PASSED ({passed} checks)")
-    except AssertionError:
-        print("Progress API test: FAILED")
+    except (AssertionError, RuntimeError) as error:
+        print("Progress API test: FAILED", error)
         sys.exit(1)
     finally:
         cleanup()
