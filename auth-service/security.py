@@ -5,7 +5,12 @@ from typing import Any, Dict, Tuple
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "dev-secret-key-change-me")
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+if not JWT_SECRET_KEY:
+    raise RuntimeError("JWT_SECRET_KEY environment variable must be set")
+if len(JWT_SECRET_KEY.encode("utf-8")) < 32:
+    raise RuntimeError("JWT_SECRET_KEY must be at least 32 bytes long")
+
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_ISSUER = os.getenv("JWT_ISSUER", "studyplanner-auth")
 JWT_AUDIENCE = os.getenv("JWT_AUDIENCE", "studyplanner-api")
