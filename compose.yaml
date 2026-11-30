@@ -62,6 +62,10 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-studyplanner-api}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
 
+      # Підключення до Auth Service
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth-service:8000}
+      AUTH_SERVICE_TIMEOUT: ${AUTH_SERVICE_TIMEOUT:-5.0}
+
     depends_on:
       postgres:
         condition: service_healthy

@@ -8,6 +8,7 @@
 
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -114,6 +115,18 @@ class Settings(BaseSettings):
         default=60,
         ge=1,
         le=1440
+    )
+
+    # ------------------------------------------------------
+    # 1.7. Налаштування підключення до Auth Service
+    # ------------------------------------------------------
+
+    auth_service_url: str = "http://auth-service:8000"
+
+    auth_service_timeout: float = Field(
+        default=5.0,
+        gt=0,
+        le=30.0
     )
 
     # ======================================================
@@ -251,6 +264,46 @@ class Settings(BaseSettings):
 
         return value
 
+    # ------------------------------------------------------
+    # 2.7. Перевірка адреси Auth Service
+    # ------------------------------------------------------
+
+    @field_validator("auth_service_url")
+    @classmethod
+    def validate_auth_service_url(cls, value: str) -> str:
+        """Перевірка адреси сервісу автентифікації."""
+
+        if not value or value != value.strip():
+            raise ValueError(
+                "Некоректна адреса Auth Service."
+            )
+
+        if any(character.isspace() for character in value):
+            raise ValueError(
+                "Адреса Auth Service не може містити пробіли."
+            )
+
+        try:
+            parsed = urlsplit(value)
+
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.query
+                or parsed.fragment
+                or parsed.path not in {"", "/"}
+                or parsed.port == 0
+            ):
+                raise ValueError()
+
+        except ValueError:
+            raise ValueError(
+                "Некоректна адреса Auth Service."
+            ) from None
+
+        return value.rstrip("/")
 
 # ==========================================================
 # 3. ОТРИМАННЯ КОНФІГУРАЦІЇ МІКРОСЕРВІСУ

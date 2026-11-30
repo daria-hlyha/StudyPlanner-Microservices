@@ -239,9 +239,10 @@ def test_valid_access_token(
     client,
     access_token,
     test_user_id,
-    scheme
+    scheme,
+    mock_auth_service
 ):
-    """Отримання UUID після успішної перевірки JWT."""
+    """Отримання UUID після успішних перевірок JWT."""
 
     response = client.get(
         "/test-user",
@@ -255,6 +256,20 @@ def test_valid_access_token(
     assert response.json() == {
         "user_id": str(test_user_id)
     }
+
+    # Перевірка звернення до Auth Service
+    mock_auth_service.assert_called_once()
+
+    call_arguments = mock_auth_service.call_args.kwargs
+
+    assert call_arguments["token"] == access_token
+    assert call_arguments["user_id"] == test_user_id
+
+    # Перевірка відповідності jti підписаному JWT
+    claims = jwt.get_unverified_claims(access_token)
+
+    assert call_arguments["token_id"] == UUID(claims["jti"])
+    assert call_arguments["settings"] == get_settings()
 
 
 def test_token_with_invalid_signature(
@@ -372,3 +387,87 @@ def test_current_user_dependency(application):
     finally:
 
         application.dependency_overrides.clear()
+
+# ==========================================================
+# 5. ПЕРЕВІРКА ВЗАЄМОДІЇ З AUTH SERVICE
+# ==========================================================
+
+@pytest.mark.parametrize(
+    "error_type,expected_status,expected_detail",
+    [
+        (
+            "unauthorized",
+            401,
+            "Authentication required"
+        ),
+        (
+            "unavailable",
+            503,
+            "Authentication service unavailable"
+        )
+    ]
+)
+def test_auth_service_rejection(
+    client,
+    access_token,
+    mock_auth_service,
+    error_type,
+    expected_status,
+    expected_detail
+):
+    """Відхилення доступу після негативної перевірки JWT."""
+
+    from exceptions import (
+        UnauthorizedError,
+        ServiceUnavailableError
+    )
+
+    if error_type == "unauthorized":
+        mock_auth_service.side_effect = UnauthorizedError()
+    else:
+        mock_auth_service.side_effect = ServiceUnavailableError(
+            "Authentication service unavailable"
+        )
+
+    response = client.get(
+        "/test-user",
+        headers={
+            "Authorization": f"Bearer {access_token}"
+        }
+    )
+
+    assert response.status_code == expected_status
+
+    assert response.json() == {
+        "detail": expected_detail
+    }
+
+    mock_auth_service.assert_called_once()
+
+    if expected_status == 401:
+        assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": "Basic test"},
+        {"Authorization": "Bearer invalid-token"}
+    ]
+)
+def test_invalid_token_does_not_call_auth_service(
+    client,
+    mock_auth_service,
+    headers
+):
+    """Некоректний JWT відхиляється без мережевого запиту."""
+
+    response = client.get(
+        "/test-user",
+        headers=headers
+    )
+
+    assert response.status_code == 401
+
+    mock_auth_service.assert_not_called()

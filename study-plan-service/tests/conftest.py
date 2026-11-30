@@ -218,3 +218,21 @@ def client_factory(test_settings):
             )
 
         yield create_client
+# ==========================================================
+# 6. ІМІТАЦІЯ ВЗАЄМОДІЇ З AUTH SERVICE
+# ==========================================================
+
+@pytest.fixture
+def mock_auth_service(monkeypatch):
+    """Імітація успішної перевірки JWT через Auth Service."""
+
+    from unittest.mock import Mock
+
+    mock_verify = Mock(return_value=None)
+
+    monkeypatch.setattr(
+        "dependencies.verify_token_with_auth_service",
+        mock_verify
+    )
+
+    return mock_verify

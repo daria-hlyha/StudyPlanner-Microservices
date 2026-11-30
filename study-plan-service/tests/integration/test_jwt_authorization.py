@@ -7,8 +7,8 @@ Study Plan Service.
 JWT та реальною базою даних PostgreSQL.
 
 Залежність get_current_user_id не підміняється.
+Імітується лише зовнішня перевірка через Auth Service.
 """
-
 from time import time
 from uuid import uuid4
 
@@ -17,6 +17,8 @@ from jose import jwt
 
 from dependencies import get_current_user_id
 
+# Імітація лише зовнішньої перевірки через Auth Service
+pytestmark = pytest.mark.usefixtures("mock_auth_service")
 
 # ==========================================================
 # 1. ПІДГОТОВКА ТЕСТОВИХ JWT
@@ -527,6 +529,57 @@ def test_invalid_authentication_does_not_create_resource(
 
     assert response.status_code == 401
 
+    response = api_client.get(
+        "/subjects",
+        headers=user_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 0
+
+# ==========================================================
+# 9. ПЕРЕВІРКА МІЖСЕРВІСНОЇ АВТЕНТИФІКАЦІЇ
+# ==========================================================
+
+@pytest.mark.parametrize("expected_status", [401, 503])
+def test_auth_service_rejection_does_not_create_resource(
+    api_client,
+    user_headers,
+    mock_auth_service,
+    expected_status
+):
+    """Негативна перевірка Auth Service не створює записів у БД."""
+
+    from exceptions import (
+        UnauthorizedError,
+        ServiceUnavailableError
+    )
+
+    # Імітація відхилення токена або недоступності Auth Service
+    if expected_status == 401:
+        mock_auth_service.side_effect = UnauthorizedError()
+    else:
+        mock_auth_service.side_effect = ServiceUnavailableError(
+            "Authentication service unavailable"
+        )
+
+    # Спроба створення ресурсу з локально коректним JWT
+    response = api_client.post(
+        "/subjects",
+        headers=user_headers,
+        json={
+            "name": "Несанкціонований ресурс"
+        }
+    )
+
+    assert response.status_code == expected_status
+
+    mock_auth_service.assert_called_once()
+
+    # Відновлення успішної відповіді Auth Service
+    mock_auth_service.side_effect = None
+
+    # Перевірка відсутності створених записів у PostgreSQL
     response = api_client.get(
         "/subjects",
         headers=user_headers
