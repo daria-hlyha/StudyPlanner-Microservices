@@ -1,0 +1,298 @@
+:root {
+  font-family: 'Segoe UI', Arial, sans-serif;
+
+  color: #243b59;
+  background: #f5f7fb;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --color-primary: #477bd2;
+  --color-primary-hover: #396bc0;
+  --color-primary-light: #eaf1fc;
+
+  --color-sidebar: #192e50;
+  --color-sidebar-active: #355b8b;
+
+  --color-background: #f5f7fb;
+  --color-surface: #ffffff;
+
+  --color-text: #243b59;
+  --color-muted: #718096;
+  --color-border: #dce4ef;
+
+  --color-success: #21966b;
+  --color-warning: #b78030;
+  --color-danger: #d64545;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-card:
+    0 3px 12px rgba(25, 46, 80, 0.05);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--color-primary-hover);
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  padding: 12px 14px;
+
+  color: var(--color-text);
+  background: var(--color-surface);
+
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+
+  outline: none;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(71, 123, 210, 0.12);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #9aa7b8;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  padding: 11px 18px;
+
+  font-weight: 600;
+
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+
+.button-primary {
+  color: #ffffff;
+  background: var(--color-primary);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.button-secondary {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: var(--color-primary-light);
+}
+
+.button-danger {
+  color: var(--color-danger);
+  background: #fff0f0;
+}
+
+.button-full {
+  width: 100%;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+.system-state {
+  min-height: 100vh;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+
+  padding: 24px;
+  text-align: center;
+}
+
+.system-state p {
+  color: var(--color-muted);
+}
+
+.loading-spinner {
+  width: 42px;
+  height: 42px;
+
+  border: 4px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Modern Academic Design System */
+
+:root {
+  font-size: 14px;
+
+  --color-primary: #526fdf;
+  --color-primary-hover: #465fc9;
+  --color-primary-light: #e9ebfc;
+
+  --color-text: #263650;
+  --color-muted: #68788f;
+  --color-border: #dce3ef;
+
+  --gradient-primary:
+    linear-gradient(135deg, #4779e5, #7855dd);
+
+  --gradient-primary-hover:
+    linear-gradient(135deg, #3969d5, #6945cf);
+
+  --gradient-background:
+    radial-gradient(
+      circle at 5% 5%,
+      rgba(115, 146, 247, 0.22),
+      transparent 35%
+    ),
+    radial-gradient(
+      circle at 95% 90%,
+      rgba(146, 112, 235, 0.20),
+      transparent 35%
+    ),
+    linear-gradient(
+      135deg,
+      #edf1fc,
+      #f7f8fc,
+      #eef0fc
+    );
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+}
+
+body {
+  font-size: 14px;
+}
+
+input,
+select,
+textarea {
+  font-size: 14px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.85);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.button {
+  font-size: 13px;
+  padding: 10px 16px;
+  border-radius: 10px;
+}
+
+.button-primary {
+  background: var(--gradient-primary);
+  box-shadow: 0 5px 15px rgba(83, 94, 210, 0.18);
+}
+
+.button-primary:hover:not(:disabled) {
+  background: var(--gradient-primary-hover);
+}
+
+.button-secondary {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.button-danger {
+  color: #fff;
+  background: linear-gradient(135deg, #df5969, #c73e54);
+}
+
+.button-danger:hover:not(:disabled) {
+  background: linear-gradient(135deg, #d54759, #b83147);
+}
+
+.alert {
+  font-size: 13px;
+}
