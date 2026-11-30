@@ -2,9 +2,9 @@
 """
 Спільні залежності Study Plan Service.
 
-Модуль забезпечує єдиний механізм отримання
-ідентифікатора автентифікованого користувача
-та параметрів пагінації.
+Модуль забезпечує автентифікацію користувачів,
+перевірку актуальності JWT через Auth Service
+та отримання параметрів пагінації.
 """
 
 from dataclasses import dataclass
@@ -17,16 +17,16 @@ from fastapi.security import (
     HTTPBearer
 )
 
+from auth_client import verify_token_with_auth_service
 from config import get_settings
 from exceptions import UnauthorizedError
-from security import verify_access_token
+from security import verify_access_token_claims
 
 
 # ==========================================================
 # 1. АВТЕНТИФІКАЦІЯ КОРИСТУВАЧА
 # ==========================================================
 
-# Схема отримання Bearer-токена
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -46,14 +46,25 @@ def get_current_user_id(
     if credentials.scheme.lower() != "bearer":
         raise UnauthorizedError()
 
-    # Отримання централізованої конфігурації
     settings = get_settings()
+    token = credentials.credentials
 
-    # Перевірка JWT та отримання UUID користувача
-    return verify_access_token(
-        token=credentials.credentials,
+    # Локальна криптографічна перевірка JWT
+    verified_token = verify_access_token_claims(
+        token=token,
         settings=settings
     )
+
+    # Перевірка відкликання JWT та активності користувача
+    verify_token_with_auth_service(
+        token=token,
+        user_id=verified_token.user_id,
+        token_id=verified_token.token_id,
+        settings=settings
+    )
+
+    # Повернення UUID лише після успішних перевірок
+    return verified_token.user_id
 
 
 # ==========================================================

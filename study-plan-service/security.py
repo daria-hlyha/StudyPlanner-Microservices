@@ -6,7 +6,7 @@
 доступу відповідно до контракту автентифікації
 мікросервісної системи StudyPlanner.
 """
-
+from dataclasses import dataclass
 from time import time
 from uuid import UUID, RFC_4122
 
@@ -34,6 +34,12 @@ REQUIRED_JWT_CLAIMS = frozenset({
     "token_type"
 })
 
+@dataclass(frozen=True)
+class VerifiedAccessToken:
+    """Дані криптографічно перевіреного JWT."""
+
+    user_id: UUID
+    token_id: UUID
 
 # ==========================================================
 # 2. ПЕРЕВІРКА ІДЕНТИФІКАТОРІВ UUID
@@ -135,15 +141,15 @@ def validate_token_time(
 # 4. ПЕРЕВІРКА JWT-ТОКЕНА ДОСТУПУ
 # ==========================================================
 
-def verify_access_token(
+def verify_access_token_claims(
     token: str,
     settings: Settings
-) -> UUID:
+) -> VerifiedAccessToken:
     """
-    Перевірка JWT та отримання UUID користувача.
+    Криптографічна перевірка JWT.
 
-    Повертає ідентифікатор користувача лише після
-    успішного завершення всіх перевірок.
+    Повертає перевірені ідентифікатори
+    користувача та токена.
     """
 
     # ------------------------------------------------------
@@ -236,11 +242,31 @@ def verify_access_token(
     # ------------------------------------------------------
 
     user_id = validate_uuid(claims["sub"])
-
-    validate_uuid(claims["jti"])
+    token_id = validate_uuid(claims["jti"])
 
     # ------------------------------------------------------
-    # 4.9. Повернення ідентифікатора користувача
+    # 4.9. Повернення перевірених даних JWT
     # ------------------------------------------------------
 
-    return user_id
+    return VerifiedAccessToken(
+        user_id=user_id,
+        token_id=token_id
+    )
+
+
+# ==========================================================
+# 5. ОТРИМАННЯ ІДЕНТИФІКАТОРА КОРИСТУВАЧА
+# ==========================================================
+
+def verify_access_token(
+    token: str,
+    settings: Settings
+) -> UUID:
+    """Локальна перевірка JWT та отримання UUID користувача."""
+
+    verified_token = verify_access_token_claims(
+        token=token,
+        settings=settings
+    )
+
+    return verified_token.user_id
