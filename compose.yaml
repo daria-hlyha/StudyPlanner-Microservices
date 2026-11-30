@@ -1,7 +1,7 @@
 
 services:
 
-  # Сервіс аутентифікації та авторизації
+  # Сервіс автентифікації та авторизації
   auth-service:
     build: ./auth-service
     ports:
@@ -17,6 +17,14 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
+      # Налаштування JWT-автентифікації
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-studyplanner-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-studyplanner-api}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+
     depends_on:
       postgres:
         condition: service_healthy
@@ -29,9 +37,6 @@ services:
       retries: 3
       start_period: 20s
 
-
-
-  # Сервіс управління навчальним планом
 
   # Сервіс управління навчальним планом
   study-plan-service:
@@ -86,6 +91,14 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
+      # Налаштування JWT-автентифікації
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-studyplanner-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-studyplanner-api}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+
     depends_on:
       postgres:
         condition: service_healthy
