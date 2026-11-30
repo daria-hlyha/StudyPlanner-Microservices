@@ -8,6 +8,7 @@ import {
   ClipboardList,
   CalendarDays,
   CalendarRange,
+  ChartNoAxesCombined,
 } from 'lucide-react'
 
 import { useAuth } from '../context/useAuth.js'
@@ -39,6 +40,11 @@ const navigation = [
     to: '/calendar',
     label: 'Календар',
     icon: CalendarRange,
+  },
+  {
+    to: '/progress',
+    label: 'Навчальний прогрес',
+    icon: ChartNoAxesCombined,
   },
   {
     to: '/profile',

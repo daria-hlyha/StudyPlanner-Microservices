@@ -12,6 +12,7 @@ import { studyPlanApi } from '../../api/studyPlan.js'
 
 import Modal from '../Modal.jsx'
 import ConfirmDialog from '../ConfirmDialog.jsx'
+import TaskStatus from '../progress/TaskStatus.jsx'
 
 function buildForm(task = {}) {
   return {
@@ -303,6 +304,11 @@ useEffect(() => {
                 )}
 
               </div>
+
+              <TaskStatus
+                taskId={task.id}
+                taskTitle={task.title}
+              />
 
               <div className="resource-card-actions">
 

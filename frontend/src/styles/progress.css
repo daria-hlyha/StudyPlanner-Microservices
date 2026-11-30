@@ -1,0 +1,573 @@
+/* ========================================
+   PROGRESS SERVICE — ВІДСТЕЖЕННЯ ПРОГРЕСУ
+   Усі класи мають префікс progress-, щоб не впливати на інші сторінки.
+   Кольори відповідають єдиному стилю StudyPlanner.
+   ======================================== */
+
+/* Вкладки навчального плану з розділом «Прогрес» */
+
+.plan-tabs-compact.plan-tabs-with-progress {
+  grid-template-columns:
+    repeat(4, minmax(0, 1fr));
+}
+
+/* Повідомлення з кнопкою дії */
+
+.progress-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 10px;
+  margin-top: 0;
+}
+
+.progress-alert .button {
+  flex-shrink: 0;
+}
+
+/* ---------- Статуси завдань ---------- */
+
+.progress-status-pill,
+.progress-status-select {
+  display: inline-flex;
+  align-items: center;
+
+  min-height: 26px;
+  padding: 3px 10px;
+
+  border: 1px solid transparent;
+  border-radius: 999px;
+
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.progress-status-not_started {
+  color: #5d6b82;
+  background: #eef1f6;
+  border-color: #dde2ec;
+}
+
+.progress-status-in_progress {
+  color: #3d5fcf;
+  background: #e8eefc;
+  border-color: #cfdaf8;
+}
+
+.progress-status-completed {
+  color: #1d7a52;
+  background: #e3f5ec;
+  border-color: #c3e6d2;
+}
+
+.progress-status-postponed {
+  color: #b0661c;
+  background: #fdf0e1;
+  border-color: #f5d9b8;
+}
+
+.progress-status-unknown {
+  color: #8794aa;
+  background: rgba(255, 255, 255, 0.7);
+  border-color: #dce3ef;
+  border-style: dashed;
+}
+
+.progress-task-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+
+  gap: 4px;
+  flex-shrink: 0;
+  max-width: 220px;
+}
+
+.progress-task-status-row {
+  display: flex;
+  align-items: center;
+
+  gap: 6px;
+}
+
+.progress-status-select {
+  padding-right: 26px;
+
+  cursor: pointer;
+
+  appearance: none;
+  -webkit-appearance: none;
+
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 13px) 50%,
+    calc(100% - 9px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+
+  transition:
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.progress-status-select:hover:not(:disabled),
+.progress-status-select:focus-visible {
+  border-color: #b7b2f0;
+  box-shadow: 0 0 0 3px rgba(101, 91, 213, 0.12);
+  outline: none;
+}
+
+.progress-status-select option {
+  color: #263650;
+  background: #ffffff;
+}
+
+.progress-task-status .icon-button {
+  width: 30px;
+  height: 30px;
+}
+
+.progress-inline-error {
+  color: #a62d2d;
+  font-size: 11px;
+  text-align: right;
+}
+
+/* Історія статусів */
+
+.progress-history {
+  display: flex;
+  flex-direction: column;
+
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+
+  list-style: none;
+}
+
+.progress-history li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: 10px;
+  padding: 9px 11px;
+
+  background: rgba(240, 242, 250, 0.8);
+  border: 1px solid #e1e5f1;
+  border-radius: 11px;
+}
+
+.progress-history-meta {
+  color: #68788f;
+  font-size: 12px;
+}
+
+/* ---------- Індикатор прогресу ---------- */
+
+.progress-bar-block {
+  display: flex;
+  flex-direction: column;
+
+  min-width: 0;
+  gap: 8px;
+}
+
+.progress-bar-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+
+  gap: 12px;
+}
+
+.progress-bar-copy {
+  display: flex;
+  flex-direction: column;
+
+  min-width: 0;
+  gap: 3px;
+}
+
+.progress-bar-copy strong {
+  overflow: hidden;
+
+  color: #263650;
+  font-size: 14px;
+  font-weight: 650;
+
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-bar-copy span {
+  color: #68788f;
+  font-size: 12px;
+}
+
+.progress-bar-value {
+  flex-shrink: 0;
+
+  color: #526fdf;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.progress-bar-track {
+  height: 8px;
+  overflow: hidden;
+
+  background: #e4e8f4;
+  border-radius: 999px;
+}
+
+.progress-bar-fill {
+  height: 100%;
+
+  background: linear-gradient(135deg, #4779e5, #7855dd);
+  border-radius: inherit;
+
+  transition: width 0.4s ease;
+}
+
+.progress-bar-complete {
+  background: linear-gradient(135deg, #2fa476, #21966b);
+}
+
+.progress-bar-compact .progress-bar-copy strong {
+  font-size: 13px;
+}
+
+.progress-bar-compact .progress-bar-track {
+  height: 6px;
+}
+
+/* ---------- Картки показників ---------- */
+
+.progress-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+
+  gap: 12px;
+}
+
+.progress-stat {
+  display: flex;
+  align-items: center;
+
+  min-width: 0;
+  gap: 12px;
+  padding: 14px 16px;
+
+  border-radius: 16px;
+}
+
+.progress-stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+
+  color: #526fdf;
+  background: linear-gradient(135deg, #e4ebfc, #ece5fc);
+
+  border-radius: 12px;
+}
+
+.progress-stat-success .progress-stat-icon {
+  color: #1d7a52;
+  background: #e3f5ec;
+}
+
+.progress-stat-warning .progress-stat-icon {
+  color: #b0661c;
+  background: #fdf0e1;
+}
+
+.progress-stat-accent .progress-stat-icon {
+  color: #7855dd;
+  background: #eee7fc;
+}
+
+.progress-stat-copy {
+  display: flex;
+  flex-direction: column;
+
+  min-width: 0;
+  gap: 2px;
+}
+
+.progress-stat-copy span {
+  color: #68788f;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.progress-stat-copy strong {
+  color: #263650;
+  font-size: 22px;
+  line-height: 1.15;
+}
+
+.progress-stat-success strong {
+  color: #1d7a52;
+}
+
+.progress-stat-accent strong {
+  color: #526fdf;
+}
+
+.progress-stat-warning strong {
+  color: #b0661c;
+}
+
+.progress-stat-copy small {
+  color: #8794aa;
+  font-size: 11px;
+}
+
+.progress-status-summary {
+  display: flex;
+  flex-wrap: wrap;
+
+  gap: 7px;
+  margin-top: 14px;
+}
+
+/* ---------- Прогрес плану та модулів ---------- */
+
+.progress-plan,
+.progress-page {
+  display: flex;
+  flex-direction: column;
+
+  min-width: 0;
+  gap: 14px;
+}
+
+.progress-module-list {
+  display: flex;
+  flex-direction: column;
+
+  gap: 8px;
+}
+
+.progress-module {
+  display: flex;
+  align-items: center;
+
+  min-width: 0;
+  gap: 11px;
+  padding: 11px 13px;
+
+  background: rgba(240, 242, 250, 0.8);
+  border: 1px solid #e1e5f1;
+  border-radius: 11px;
+}
+
+.progress-module-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+
+  color: #655bd5;
+  background: linear-gradient(135deg, #e4ebfc, #ece5fc);
+
+  border-radius: 9px;
+}
+
+.progress-module-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.progress-plan-list {
+  display: flex;
+  flex-direction: column;
+
+  gap: 10px;
+}
+
+.progress-plan-row {
+  display: flex;
+  flex-direction: column;
+
+  gap: 10px;
+  padding: 12px 14px;
+
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid #e1e5f1;
+  border-radius: 13px;
+}
+
+.progress-plan-row-main {
+  display: flex;
+  align-items: center;
+
+  gap: 12px;
+}
+
+.progress-plan-row-main > .progress-bar-block {
+  flex: 1;
+}
+
+.progress-plan-modules {
+  padding-left: 46px;
+}
+
+/* ---------- Навчальні цілі ---------- */
+
+.progress-goal-list {
+  display: flex;
+  flex-direction: column;
+
+  gap: 9px;
+}
+
+.progress-goal {
+  display: flex;
+  flex-direction: column;
+
+  gap: 10px;
+  padding: 12px 14px;
+
+  background: linear-gradient(
+    135deg,
+    rgba(231, 237, 252, 0.6),
+    rgba(238, 231, 252, 0.6)
+  );
+  border: 1px solid #e1e3f4;
+  border-radius: 13px;
+}
+
+.progress-goal-top {
+  display: flex;
+  align-items: flex-start;
+
+  gap: 10px;
+}
+
+.progress-goal-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+
+  min-width: 0;
+  gap: 4px;
+}
+
+.progress-goal-copy h4 {
+  margin: 0;
+
+  color: #263650;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.progress-goal-copy .structure-caption {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+
+  gap: 4px;
+}
+
+.progress-goal-status {
+  flex-shrink: 0;
+
+  padding: 4px 10px;
+
+  border-radius: 999px;
+
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.progress-goal-in_progress {
+  color: #3d5fcf;
+  background: #e8eefc;
+}
+
+.progress-goal-achieved {
+  color: #1d7a52;
+  background: #e3f5ec;
+}
+
+.progress-goal-not_achieved {
+  color: #a62d2d;
+  background: #fff0f0;
+}
+
+.progress-goals .empty-state {
+  min-height: 160px;
+}
+
+/* Форма навчальної цілі */
+
+.progress-readonly {
+  margin: 0;
+  padding: 10px 12px;
+
+  color: #68788f;
+  background: rgba(240, 242, 250, 0.8);
+
+  border: 1px solid #e1e5f1;
+  border-radius: 10px;
+}
+
+.progress-form-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  gap: 10px;
+}
+
+/* ---------- Адаптивність ---------- */
+
+@media (max-width: 1100px) {
+  .progress-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .progress-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .progress-task-status {
+    flex-basis: 100%;
+    align-items: flex-start;
+    max-width: none;
+  }
+
+  .progress-inline-error {
+    text-align: left;
+  }
+
+  .progress-plan-modules {
+    padding-left: 0;
+  }
+
+  .progress-goal-top {
+    flex-wrap: wrap;
+  }
+
+  .progress-form-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
