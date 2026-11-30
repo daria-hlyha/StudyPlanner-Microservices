@@ -4,10 +4,15 @@ import {
   GraduationCap,
   LayoutDashboard,
   UserCircle2,
+  BookOpen,
+  ClipboardList,
+  CalendarDays,
+  CalendarRange,
 } from 'lucide-react'
 
 import { useAuth } from '../context/useAuth.js'
 import LogoutDialog from './LogoutDialog.jsx'
+
 
 const navigation = [
   {
@@ -16,11 +21,33 @@ const navigation = [
     icon: LayoutDashboard,
   },
   {
+    to: '/subjects',
+    label: 'Навчальні дисципліни',
+    icon: BookOpen,
+  },
+  {
+    to: '/plans',
+    label: 'Навчальні плани',
+    icon: ClipboardList,
+  },
+  {
+    to: '/classes',
+    label: 'Навчальні заняття',
+    icon: CalendarDays,
+  },
+  {
+    to: '/calendar',
+    label: 'Календар',
+    icon: CalendarRange,
+  },
+  {
     to: '/profile',
     label: 'Мій профіль',
     icon: UserCircle2,
   },
 ]
+
+
 
 function getDisplayName(user) {
   return user?.profile?.full_name
