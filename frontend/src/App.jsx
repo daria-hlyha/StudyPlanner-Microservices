@@ -18,6 +18,7 @@ import PlansPage from './pages/PlansPage.jsx'
 import PlanDetailsPage from './pages/PlanDetailsPage.jsx'
 import ClassesPage from './pages/ClassesPage.jsx'
 import CalendarPage from './pages/CalendarPage.jsx'
+import ProgressPage from './pages/ProgressPage.jsx'
 
 
 export default function App() {
@@ -75,6 +76,11 @@ export default function App() {
           <Route
             path="/calendar"
             element={<CalendarPage />}
+          />
+
+          <Route
+            path="/progress"
+            element={<ProgressPage />}
           />
 
         </Route>

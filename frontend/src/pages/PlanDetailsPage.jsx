@@ -9,6 +9,7 @@ import {
   Save,
   RotateCcw,
   ClipboardList,
+  ChartNoAxesCombined,
 } from 'lucide-react'
 
 import {
@@ -27,6 +28,8 @@ import PlanStructure from
 import usePersistentState from '../hooks/usePersistentState.js'
 import SessionsTab from '../components/study-plan/SessionsTab.jsx'
 import EventsTab from '../components/study-plan/EventsTab.jsx'
+import ProgressSyncProvider from '../components/progress/ProgressSyncProvider.jsx'
+import PlanProgress from '../components/progress/PlanProgress.jsx'
 
 
 
@@ -46,6 +49,11 @@ const TABS = [
     key: 'events',
     label: 'Важливі події',
     icon: CalendarDays,
+  },
+  {
+    key: 'progress',
+    label: 'Прогрес',
+    icon: ChartNoAxesCombined,
   },
 ]
 
@@ -405,7 +413,7 @@ const activeTab = TABS.some(
       {/* Навігація */}
 
       <nav
-        className="plan-tabs plan-tabs-compact glass-panel"
+        className="plan-tabs plan-tabs-compact plan-tabs-with-progress glass-panel"
         aria-label="Розділи навчального плану"
       >
 
@@ -415,7 +423,7 @@ const activeTab = TABS.some(
 
           const count = tab.key === 'structure'
             ? structure.subjects.length
-            : structure[tab.key].length
+            : structure[tab.key]?.length
 
           return (
             <button
@@ -434,9 +442,11 @@ const activeTab = TABS.some(
 
               <span>{tab.label}</span>
 
-              <span className="plan-tab-count">
-                {count}
-              </span>
+              {count !== undefined && (
+                <span className="plan-tab-count">
+                  {count}
+                </span>
+              )}
 
             </button>
           )
@@ -444,6 +454,10 @@ const activeTab = TABS.some(
 
       </nav>
 
+
+{/* Статуси та прогрес завдань плану (Progress Service) */}
+
+<ProgressSyncProvider structure={structure}>
 
 {/* Ієрархічна структура */}
 
@@ -482,6 +496,14 @@ const activeTab = TABS.some(
     onChanged={handleStructureChanged}
   />
 </div>
+
+{/* Прогрес навчального плану */}
+
+<div hidden={activeTab !== 'progress'}>
+  <PlanProgress structure={structure} />
+</div>
+
+</ProgressSyncProvider>
 
       {/* Додавання дисципліни */}
 
