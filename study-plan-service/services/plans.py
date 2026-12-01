@@ -202,7 +202,7 @@ def delete_plan(
     user_id: UUID,
     plan_id: UUID
 ) -> None:
-    """Видалення плану зі збереженням навчальних ресурсів."""
+    """Видалення плану та його залежних навчальних ресурсів."""
 
     try:
 
@@ -220,28 +220,21 @@ def delete_plan(
                 "Study plan not found"
             )
 
-            # 2. Відокремлення завдань від модулів
-            repository.detach_module_tasks(
+            # 2. Видалення залежних сесій, подій та завдань
+            repository.delete_plan_resources(
                 connection=connection,
                 user_id=user_id,
                 plan_id=plan_id
             )
 
-            # 3. Відокремлення прямих зв'язків ресурсів
-            repository.detach_plan_resources(
-                connection=connection,
-                user_id=user_id,
-                plan_id=plan_id
-            )
-
-            # 4. Видалення модулів навчального плану
+            # 3. Видалення модулів навчального плану
             repository.delete_plan_modules(
                 connection=connection,
                 user_id=user_id,
                 plan_id=plan_id
             )
 
-            # 5. Видалення самого навчального плану
+            # 4. Видалення самого навчального плану
             deleted = repository.delete_plan(
                 connection=connection,
                 user_id=user_id,

@@ -794,7 +794,7 @@ def test_class_not_found(mock_service, operation):
     with pytest.raises(NotFoundError):
         getattr(service, operation)(*args)
 
-    repository.detach_class_events.assert_not_called()
+    repository.delete_class_events.assert_not_called()
 
 
 # ==========================================================
@@ -818,11 +818,11 @@ def test_safe_delete_order(
         for call in repository.method_calls
     ] == [
         "get_class",
-        "detach_class_events",
+        "delete_class_events",
         "delete_class"
     ]
 
-    repository.detach_class_events.assert_called_once_with(
+    repository.delete_class_events.assert_called_once_with(
         connection=mock_connection,
         user_id=USER_ID,
         class_id=CLASS_ID

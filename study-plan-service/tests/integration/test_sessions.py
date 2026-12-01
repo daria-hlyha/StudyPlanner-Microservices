@@ -982,88 +982,28 @@ def test_delete_session_preserves_resources(
 # 13. ВЗАЄМОДІЯ З КОМПОНЕНТОМ TASKS
 # ==========================================================
 
-def test_task_delete_preserves_session(
+@pytest.mark.parametrize("resource", ["tasks", "modules"])
+def test_delete_resource_removes_dependent_session(
     authenticated_client,
-    session_context
+    session_context,
+    resource
 ):
-
     ctx = session_context
-
-    session = create_session(
-        authenticated_client,
-        task_id=ctx["task_id"]
-    )
-
-    response = authenticated_client.delete(
-        f"/tasks/{ctx['task_id']}"
-    )
-
-    assert response.status_code == 204
-
-    response = authenticated_client.get(
-        f"/sessions/{session['id']}"
-    )
-
-    assert response.status_code == 200
-
-    result = response.json()
-
-    assert result["task_id"] is None
-
-    assert result["plan_id"] == ctx["plan_id"]
-
-    assert result["subject_id"] == ctx["subject_id"]
-
-    assert result["direct_links"] == {
-        "task_id": None,
-        "plan_id": ctx["plan_id"],
-        "subject_id": ctx["subject_id"]
-    }
-
-    assert result["title"] == session["title"]
-
-    assert result["start_at"] == session["start_at"]
-
-    assert result["end_at"] == session["end_at"]
-
-
-def test_module_delete_preserves_session_context(
-    authenticated_client,
-    session_context
-):
-
-    ctx = session_context
-
-    session = create_session(
-        authenticated_client,
-        task_id=ctx["task_id"]
-    )
-
-    response = authenticated_client.delete(
-        f"/modules/{ctx['module_id']}"
-    )
-
-    assert response.status_code == 204
-
-    response = authenticated_client.get(
-        f"/sessions/{session['id']}"
-    )
-
-    assert response.status_code == 200
-
-    result = response.json()
-
-    assert result["task_id"] == ctx["task_id"]
-
-    assert result["plan_id"] == ctx["plan_id"]
-
-    assert result["subject_id"] == ctx["subject_id"]
-
-    assert result["direct_links"] == session["direct_links"]
-
-    assert result["start_at"] == session["start_at"]
-
-    assert result["end_at"] == session["end_at"]
+    session = create_session(authenticated_client, task_id=ctx["task_id"])
+    independent = create_session(authenticated_client)
+    resource_id = ctx["task_id"] if resource == "tasks" else ctx["module_id"]
+    path = f"/{resource}/{resource_id}"
+    response = authenticated_client.delete(path)
+    assert response.status_code == 204, response.text
+    assert authenticated_client.get(path).status_code == 404
+    assert authenticated_client.get(f"/sessions/{session['id']}").status_code == 404
+    assert fetch_session(session["id"]) is None
+    assert authenticated_client.get(f"/tasks/{ctx['task_id']}").status_code == 404
+    assert authenticated_client.get(f"/sessions/{independent['id']}").json() == independent
+    assert authenticated_client.get(f"/plans/{ctx['plan_id']}").status_code == 200
+    assert authenticated_client.get(f"/subjects/{ctx['subject_id']}").status_code == 200
+    if resource == "tasks":
+        assert authenticated_client.get(f"/modules/{ctx['module_id']}").status_code == 200
 
 
 # ==========================================================

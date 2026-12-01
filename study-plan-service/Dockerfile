@@ -59,5 +59,5 @@ USER appuser
 # Внутрішній порт мікросервісу
 EXPOSE 8000
 
-# Запуск застосунку FastAPI
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Застосування міграцій перед запуском FastAPI
+CMD ["sh", "-c", "python init_db.py && exec uvicorn main:app --host 0.0.0.0 --port 8000"]

@@ -23,7 +23,7 @@ import GoalsList from '../components/progress/GoalsList.jsx'
 import ModuleProgress from '../components/progress/ModuleProgress.jsx'
 import ProgressBar from '../components/progress/ProgressBar.jsx'
 import ProgressStats from '../components/progress/ProgressStats.jsx'
-import { syncPlanTasks } from '../components/progress/progressSync.js'
+import { reconcileOrphanedTasks, syncPlanTasks } from '../components/progress/progressSync.js'
 
 import '../styles/progress.css'
 
@@ -61,7 +61,11 @@ async function loadProgressData(token) {
     loadedStructures.map((structure) => syncPlanTasks(token, structure))
   )
 
+  // Очищення записів видалених завдань, навіть якщо їхній план уже відсутній.
+  const [orphanResult] = await Promise.allSettled([reconcileOrphanedTasks(token)])
+
   const syncFailed =
+    orphanResult.status === 'rejected' ||
     structures.some((result) => result.status === 'rejected')
     || syncResults.some((result) => result.status === 'rejected')
 

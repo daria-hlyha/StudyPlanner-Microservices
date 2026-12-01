@@ -887,77 +887,17 @@ def test_safe_plan_delete(
         WHERE id = %s
     """, (ids["subject_id"],)) is not None
 
-    # Збереження всіх завдань та їхньої дисципліни
-    for key in [
-        "module_task_id",
-        "general_task_id",
-        "direct_task_id"
-    ]:
-
-        record = fetch_one("""
-            SELECT
-                id,
-                plan_id,
-                module_id,
-                subject_id
-            FROM study_plan.study_tasks
-            WHERE id = %s
-        """, (ids[key],))
-
-        assert record is not None
-        assert record["plan_id"] is None
-        assert record["module_id"] is None
-        assert record["subject_id"] == ids["subject_id"]
-
-    # Збереження сесії, пов'язаної із завданням
-    record = fetch_one("""
-        SELECT task_id, plan_id
-        FROM study_plan.study_sessions
-        WHERE id = %s
-    """, (ids["inherited_session_id"],))
-
-    assert record["task_id"] == ids["module_task_id"]
-    assert record["plan_id"] is None
-
-    # Збереження сесії з прямим зв'язком
-    record = fetch_one("""
-        SELECT plan_id, subject_id
-        FROM study_plan.study_sessions
-        WHERE id = %s
-    """, (ids["direct_session_id"],))
-
-    assert record["plan_id"] is None
-    assert record["subject_id"] == ids["subject_id"]
-
-    # Збереження події, пов'язаної із завданням
-    record = fetch_one("""
-        SELECT task_id, plan_id
-        FROM study_plan.important_events
-        WHERE id = %s
-    """, (ids["inherited_event_id"],))
-
-    assert record["task_id"] == ids["module_task_id"]
-    assert record["plan_id"] is None
-
-    # Збереження прямої події
-    record = fetch_one("""
-        SELECT plan_id, subject_id
-        FROM study_plan.important_events
-        WHERE id = %s
-    """, (ids["direct_event_id"],))
-
-    assert record["plan_id"] is None
-    assert record["subject_id"] == ids["subject_id"]
-
-    # Збереження події, пов'язаної із заняттям
-    record = fetch_one("""
-        SELECT plan_id, class_id
-        FROM study_plan.important_events
-        WHERE id = %s
-    """, (ids["class_event_id"],))
-
-    assert record["plan_id"] is None
-    assert record["class_id"] == ids["class_id"]
+    # Видалення всіх залежних ресурсів, включно з подіями занять плану.
+    for table, keys in (
+        ("study_tasks", ["module_task_id", "general_task_id", "direct_task_id"]),
+        ("study_sessions", ["inherited_session_id", "direct_session_id"]),
+        ("important_events", ["inherited_event_id", "direct_event_id", "class_event_id"]),
+    ):
+        for key in keys:
+            assert fetch_one(
+                f"SELECT id FROM study_plan.{table} WHERE id = %s",
+                (ids[key],)
+            ) is None
 
     # Збереження навчального заняття
     assert fetch_one("""

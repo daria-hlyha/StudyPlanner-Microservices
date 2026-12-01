@@ -278,7 +278,7 @@ def create_context(client):
 # 3. ПОВНЕ ВИДАЛЕННЯ НАВЧАЛЬНОГО ПЛАНУ
 # ==========================================================
 
-def test_plan_delete_preserves_learning_context(
+def test_plan_delete_removes_owned_resources(
     authenticated_client
 ):
     client = authenticated_client
@@ -339,101 +339,21 @@ def test_plan_delete_preserves_learning_context(
         f"/subjects/{ctx['subject_id']}/class-types"
     ) == config_before
 
-    # Усі завдання зберігають дисципліну
-    for key in [
-        "module_task_id",
-        "general_task_id",
-        "direct_task_id"
-    ]:
-
-        task = get_resource(
-            client,
-            f"/tasks/{ctx[key]}"
-        )
-
-        assert task["plan_id"] is None
-        assert task["module_id"] is None
-        assert task["subject_id"] == ctx["subject_id"]
-
-        assert task["direct_links"] == {
-            "plan_id": None,
-            "module_id": None,
-            "subject_id": ctx["subject_id"]
-        }
-
-    # Навчальні сесії зберігаються
-    for key in [
-        "task_session_id",
-        "direct_session_id"
-    ]:
-
-        session = get_resource(
-            client,
-            f"/sessions/{ctx[key]}"
-        )
-
-        assert session["plan_id"] is None
-        assert session["subject_id"] == ctx["subject_id"]
-
-    task_session = get_resource(
-        client,
-        f"/sessions/{ctx['task_session_id']}"
-    )
-
-    assert task_session["task_id"] == ctx["module_task_id"]
-
-    assert task_session["direct_links"]["subject_id"] is None
-
-    # Важливі події зберігаються
-    for key in [
-        "deadline_id",
-        "defense_id",
-        "direct_event_id",
-        "class_event_id"
-    ]:
-
-        event = get_resource(
-            client,
-            f"/events/{ctx[key]}"
-        )
-
-        assert event["plan_id"] is None
-        assert event["subject_id"] == ctx["subject_id"]
-
-    deadline = get_resource(
-        client,
-        f"/events/{ctx['deadline_id']}"
-    )
-
-    assert deadline["event_date"] == "2026-12-16"
-    assert deadline["task_id"] == ctx["module_task_id"]
-
-    defense = get_resource(
-        client,
-        f"/events/{ctx['defense_id']}"
-    )
-
-    assert defense["task_id"] == ctx["module_task_id"]
-    assert defense["class_id"] == ctx["class_id"]
-
-    assert defense["start_at"] == class_before["start_at"]
-    assert defense["end_at"] == class_before["end_at"]
-
-    class_event = get_resource(
-        client,
-        f"/events/{ctx['class_event_id']}"
-    )
-
-    assert class_event["class_id"] == ctx["class_id"]
-    assert class_event["start_at"] == class_before["start_at"]
-    assert class_event["end_at"] == class_before["end_at"]
+    # Усі залежні ресурси видалено.
+    for endpoint, keys in (
+        ("tasks", ["module_task_id", "general_task_id", "direct_task_id"]),
+        ("sessions", ["task_session_id", "direct_session_id"]),
+        ("events", ["deadline_id", "defense_id", "direct_event_id", "class_event_id"]),
+    ):
+        for key in keys:
+            assert client.get(f"/{endpoint}/{ctx[key]}").status_code == 404
 
 
 # ==========================================================
-# 4. ЗБЕРЕЖЕННЯ КАЛЕНДАРЯ ПІСЛЯ ВИДАЛЕННЯ ПЛАНУ
+# 4. ОНОВЛЕННЯ КАЛЕНДАРЯ ПІСЛЯ ВИДАЛЕННЯ ПЛАНУ
 # ==========================================================
 
-def test_plan_delete_preserves_calendar(
+def test_plan_delete_removes_owned_calendar_entries(
     authenticated_client
 ):
     client = authenticated_client
@@ -457,51 +377,15 @@ def test_plan_delete_preserves_calendar(
     after = get_calendar(client)
     after_items = flatten_calendar(after)
 
-    # Усі сім початкових активностей зберігаються
-    assert len(after_items) == 7
-    assert set(after_items) == set(before_items)
-
-    for field in [
-        "total",
-        "class_count",
-        "session_count",
-        "event_count",
-        "grouped_event_count"
-    ]:
-        assert after[field] == before[field]
-
-    # Змінюється лише контекст видаленого плану
-    for item_id, item in after_items.items():
-
-        previous = before_items[item_id]
-
-        assert item["plan_id"] is None
-        assert item["module_id"] is None
-
-        for field in [
-            "title",
-            "subject_id",
-            "task_id",
-            "class_id",
-            "date",
-            "weekday",
-            "start_at",
-            "end_at",
-            "duration_minutes"
-        ]:
-
-            assert item[field] == previous[field]
-
-    # Пов'язані події залишаються в занятті
-    lesson = after_items[ctx["class_id"]]
-
-    assert {
-        event["id"]
-        for event in lesson["related_events"]
-    } == {
-        ctx["defense_id"],
-        ctx["class_event_id"]
-    }
+    # Залишається лише незалежне заняття.
+    assert set(after_items) == {ctx["class_id"]}
+    assert after["class_count"] == 1
+    assert after["session_count"] == 0
+    assert after["event_count"] == 0
+    assert after["grouped_event_count"] == 0
+    assert after["total"] == 1
+    assert not after_items[ctx["class_id"]]["related_events"]
+    assert after_items[ctx["class_id"]]["title"] == before_items[ctx["class_id"]]["title"]
 
 
 # ==========================================================

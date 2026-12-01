@@ -463,27 +463,16 @@ def delete_task(
                 "Study task not found"
             )
 
-            # Фактичний навчальний контекст завдання
-            plan_id = task["plan_id"]
-
-            subject_id = task["subject_id"]
-
-            # Збереження пов'язаних сесій
-            repository.detach_task_sessions(
+            # Видалення залежних записів перед завданням
+            repository.delete_task_sessions(
                 connection=connection,
                 user_id=user_id,
-                task_id=task_id,
-                plan_id=plan_id,
-                subject_id=subject_id
+                task_id=task_id
             )
-
-            # Збереження пов'язаних важливих подій
-            repository.detach_task_events(
+            repository.delete_task_events(
                 connection=connection,
                 user_id=user_id,
-                task_id=task_id,
-                plan_id=plan_id,
-                subject_id=subject_id
+                task_id=task_id
             )
 
             # Видалення самого завдання

@@ -384,79 +384,22 @@ def has_class_events(
 
 
 # ==========================================================
-# 7. ЗБЕРЕЖЕННЯ ПОВ'ЯЗАНИХ ВАЖЛИВИХ ПОДІЙ
+# 7. ВИДАЛЕННЯ ПОВ'ЯЗАНИХ ВАЖЛИВИХ ПОДІЙ
 # ==========================================================
 
-def detach_class_events(
+def delete_class_events(
     connection: Connection,
     user_id: UUID,
     class_id: UUID
 ) -> int:
-    """
-    Збереження часу та дисципліни подій
-    перед видаленням навчального заняття.
-    """
-
-    query = """
-        UPDATE study_plan.important_events AS e
-
-        SET
-            class_id = NULL,
-
-            event_date = NULL,
-
-            start_at = c.start_at,
-
-            end_at = c.end_at,
-
-            subject_id = CASE
-
-                -- Якщо дисципліна успадковується
-                -- від завдання, не дублюємо її
-                WHEN EXISTS (
-
-                    SELECT 1
-
-                    FROM study_plan.study_tasks AS t
-
-                    LEFT JOIN study_plan.study_modules AS m
-                        ON m.id = t.module_id
-
-                    WHERE t.id = e.task_id
-                      AND t.user_id = e.user_id
-
-                      AND COALESCE(
-                            m.subject_id,
-                            t.subject_id
-                          ) IS NOT NULL
-
-                ) THEN NULL
-
-                -- Інакше зберігаємо дисципліну заняття
-                ELSE c.subject_id
-
-            END,
-
-            updated_at = CURRENT_TIMESTAMP
-
-        FROM study_plan.scheduled_classes AS c
-
-        JOIN study_plan.subjects AS s
-            ON s.id = c.subject_id
-
-        WHERE e.class_id = c.id
-          AND c.id = %s
-          AND s.user_id = %s
-          AND e.user_id = s.user_id
-    """
-
+    """Видалення подій, пов'язаних із заняттям користувача."""
     with connection.cursor() as cursor:
-
-        cursor.execute(
-            query,
-            (class_id, user_id)
-        )
-
+        cursor.execute("""
+            DELETE FROM study_plan.important_events AS e
+            USING study_plan.scheduled_classes AS c, study_plan.subjects AS s
+            WHERE e.class_id = c.id AND c.subject_id = s.id
+              AND c.id = %s AND s.user_id = %s AND e.user_id = s.user_id
+        """, (class_id, user_id))
         return cursor.rowcount
 
 

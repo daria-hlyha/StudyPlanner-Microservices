@@ -408,8 +408,8 @@ def delete_module(
             plan_id = module["plan_id"]
             subject_id = module["subject_id"]
 
-            # Збереження залежних навчальних завдань
-            repository.detach_module_tasks(
+            # Видалення залежних навчальних завдань та їхніх записів
+            repository.delete_module_tasks(
                 connection=connection,
                 user_id=user_id,
                 module_id=module_id

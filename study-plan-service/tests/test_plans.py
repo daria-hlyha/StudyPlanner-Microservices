@@ -528,8 +528,7 @@ def test_service_delete_operation_order(
 
     assert operations == [
         "get_plan",
-        "detach_module_tasks",
-        "detach_plan_resources",
+        "delete_plan_resources",
         "delete_plan_modules",
         "delete_plan"
     ]
@@ -565,8 +564,7 @@ def test_service_delete_not_found(mock_connection):
                 PLAN_ID
             )
 
-        repository.detach_module_tasks.assert_not_called()
-        repository.detach_plan_resources.assert_not_called()
+        repository.delete_plan_resources.assert_not_called()
         repository.delete_plan_modules.assert_not_called()
         repository.delete_plan.assert_not_called()
 

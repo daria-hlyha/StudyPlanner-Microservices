@@ -884,109 +884,34 @@ def test_safe_task_delete(
 
     assert fetch_task(task["id"]) is None
 
-    expected_plan = (
-        UUID(task["plan_id"])
-        if task["plan_id"]
-        else None
-    )
+    for table, key in [
+        ("study_sessions", "session_id"),
+        ("important_events", "event_id"),
+        ("important_events", "class_event_id"),
+    ]:
+        if key in resources:
+            assert fetch_one(
+                f"SELECT id FROM study_plan.{table} WHERE id = %s", (resources[key],)
+            ) is None
 
-    expected_subject = (
-        UUID(task["subject_id"])
-        if task["subject_id"]
-        else None
-    )
-
-    # Збереження навчальної сесії
-    session = fetch_one("""
-        SELECT *
-        FROM study_plan.study_sessions
-        WHERE id = %s
-    """, (resources["session_id"],))
-
-    assert session is not None
-    assert session["task_id"] is None
-    assert session["plan_id"] == expected_plan
-    assert session["subject_id"] == expected_subject
-    assert session["title"] == "Підготовка завдання"
-
-    # Збереження дедлайну
-    event = fetch_one("""
-        SELECT *
-        FROM study_plan.important_events
-        WHERE id = %s
-    """, (resources["event_id"],))
-
-    assert event is not None
-    assert event["task_id"] is None
-    assert event["plan_id"] == expected_plan
-    assert event["subject_id"] == expected_subject
-
-    assert event["event_date"].isoformat() == (
-        "2026-12-15"
-    )
-
-    if "class_event_id" in resources:
-
-        # Збереження події, пов'язаної із заняттям
-        class_event = fetch_one("""
-            SELECT *
-            FROM study_plan.important_events
-            WHERE id = %s
-        """, (resources["class_event_id"],))
-
-        assert class_event["task_id"] is None
-
-        assert class_event["plan_id"] == expected_plan
-
-        assert class_event["class_id"] == (
-            resources["class_id"]
-        )
-
-        assert class_event["subject_id"] is None
-
-        # Заняття залишається в БД
+    if "class_id" in resources:
         assert fetch_one("""
-            SELECT id
-            FROM study_plan.scheduled_classes
-            WHERE id = %s
+            SELECT id FROM study_plan.scheduled_classes WHERE id = %s
         """, (resources["class_id"],)) is not None
 
-    # Узгодженість зі структурою плану
-    if expected_plan is not None:
-
-        response = authenticated_client.get(
-            f"/plans/{expected_plan}/structure"
-        )
-
+    if task["plan_id"]:
+        response = authenticated_client.get(f"/plans/{task['plan_id']}/structure")
         assert response.status_code == 200
-
         structure = response.json()
-
-        assert not any(
-            item["id"] == task["id"]
-            for item in structure["tasks"]
-        )
-
-        assert any(
-            item["id"] == str(resources["session_id"])
-            and item["task_id"] is None
-            and item["subject_id"] == task["subject_id"]
-            for item in structure["sessions"]
-        )
-
-        assert any(
-            item["id"] == str(resources["event_id"])
-            and item["task_id"] is None
-            and item["subject_id"] == task["subject_id"]
-            for item in structure["events"]
-        )
-
+        assert not any(item["id"] == task["id"] for item in structure["tasks"])
+        assert not any(item["id"] == str(resources["session_id"]) for item in structure["sessions"])
+        assert not any(item["id"] == str(resources["event_id"]) for item in structure["events"])
 
 # ==========================================================
 # 12. ПОДІЯ З ВЛАСНОЮ ДИСЦИПЛІНОЮ
 # ==========================================================
 
-def test_delete_task_preserves_event_subject(
+def test_delete_task_removes_event_with_subject(
     authenticated_client,
     task_context,
     test_user_id
@@ -1040,12 +965,7 @@ def test_delete_task_preserves_event_subject(
         WHERE id = %s
     """, (event_id,))
 
-    assert event["task_id"] is None
-
-    assert event["plan_id"] == UUID(ctx["plan_id"])
-
-    assert event["subject_id"] == UUID(ctx["subject_id"])
-
+    assert event is None
 
 # ==========================================================
 # 13. АТОМАРНІСТЬ ВИДАЛЕННЯ

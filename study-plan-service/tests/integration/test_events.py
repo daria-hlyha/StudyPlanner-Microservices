@@ -1110,76 +1110,42 @@ def test_class_time_update_is_inherited(
 
 
 # ==========================================================
-# 13. ЗБЕРЕЖЕННЯ ПОДІЙ ПРИ ВИДАЛЕННІ РЕСУРСІВ
+# 13. ВИДАЛЕННЯ ЗАЛЕЖНИХ ПОДІЙ
 # ==========================================================
 
 @pytest.mark.parametrize(
     "order",
     ["task_first", "class_first"]
 )
-def test_event_survives_task_and_class_delete(
+def test_event_deleted_with_task_or_class(
     authenticated_client,
     event_context,
     order
 ):
-
     ctx = event_context
-
     event = create_event(
         authenticated_client,
         event_date=None,
         task_id=ctx["task_id"],
         class_id=ctx["class_id"]
     )
-
+    independent = create_event(authenticated_client)
     task_path = f"/tasks/{ctx['task_id']}"
     class_path = f"/classes/{ctx['class_id']}"
+    paths = [task_path, class_path] if order == "task_first" else [class_path, task_path]
 
-    paths = (
-        [task_path, class_path]
-        if order == "task_first"
-        else [class_path, task_path]
-    )
-
-    for path in paths:
-
+    for index, path in enumerate(paths):
         response = authenticated_client.delete(path)
-
         assert response.status_code == 204, response.text
+        assert authenticated_client.get(path).status_code == 404
+        assert authenticated_client.get(f"/events/{event['id']}").status_code == 404
+        assert fetch_event(event["id"]) is None
+        assert authenticated_client.get(f"/events/{independent['id']}").json() == independent
+        if index == 0:
+            assert authenticated_client.get(paths[1]).status_code == 200
 
-        response = authenticated_client.get(
-            f"/events/{event['id']}"
-        )
-
-        assert response.status_code == 200
-
-        result = response.json()
-
-        assert result["plan_id"] == ctx["plan_id"]
-        assert result["subject_id"] == ctx["subject_id"]
-        assert result["start_at"] == event["start_at"]
-        assert result["end_at"] == event["end_at"]
-
-    result = authenticated_client.get(
-        f"/events/{event['id']}"
-    ).json()
-
-    assert result["task_id"] is None
-    assert result["class_id"] is None
-
-    assert result["direct_links"] == {
-        "subject_id": ctx["subject_id"],
-        "plan_id": ctx["plan_id"],
-        "task_id": None,
-        "class_id": None
-    }
-
-    record = fetch_event(event["id"])
-
-    assert record["plan_id"] == UUID(ctx["plan_id"])
-    assert record["subject_id"] == UUID(ctx["subject_id"])
-    assert record["start_at"] is not None
-    assert record["end_at"] is not None
+    assert authenticated_client.get(f"/plans/{ctx['plan_id']}").status_code == 200
+    assert authenticated_client.get(f"/subjects/{ctx['subject_id']}").status_code == 200
 
 
 def test_delete_event_preserves_related_resources(

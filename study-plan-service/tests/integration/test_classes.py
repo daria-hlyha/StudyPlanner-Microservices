@@ -975,79 +975,18 @@ def test_safe_class_delete(
 
     assert fetch_class(lesson["id"]) is None
 
-    # Важлива подія повинна залишитися
-    event = fetch_event(event_id)
-
-    assert event is not None
-
-    assert event["class_id"] is None
-
-    assert event["event_date"] is None
-
-    assert event["start_at"] == before["start_at"]
-
-    assert event["end_at"] == before["end_at"]
-
-    assert event["title"] == "Захист практичної роботи"
-
-    # Перевірка навчального контексту
-    if mode in [
-        "task_with_subject",
-        "module_task"
-    ]:
-
-        # Дисципліна успадковується від завдання
-        assert event["subject_id"] is None
-
-    else:
-
-        # Дисципліна заняття збережена безпосередньо
-        assert event["subject_id"] == UUID(subject_id)
+    assert fetch_event(event_id) is None
 
     if task_id is not None:
+        assert authenticated_client.get(f"/tasks/{task_id}").status_code == 200
 
-        assert event["task_id"] == UUID(task_id)
-
-        assert event["plan_id"] is None
-
-        assert authenticated_client.get(
-            f"/tasks/{task_id}"
-        ).status_code == 200
-
-    elif plan_id is not None:
-
-        assert event["plan_id"] == UUID(plan_id)
-
-    # Перевірка фактичного контексту у структурі плану
     if plan_id is not None:
-
-        response = authenticated_client.get(
-            f"/plans/{plan_id}/structure"
-        )
-
+        response = authenticated_client.get(f"/plans/{plan_id}/structure")
         assert response.status_code == 200
-
-        item = next(
-            value
-            for value in response.json()["events"]
-            if value["id"] == str(event_id)
-        )
-
-        assert item["plan_id"] == plan_id
-
-        assert item["subject_id"] == subject_id
-
-        assert item["class_id"] is None
-
-        assert parse_datetime(
-            item["start_at"]
-        ) == before["start_at"]
+        assert not any(item["id"] == str(event_id) for item in response.json()["events"])
 
     # Налаштування типу заняття не видаляється
-    assert fetch_configuration(
-        subject_id, "practical"
-    ) is not None
-
+    assert fetch_configuration(subject_id, "practical") is not None
 
 # ==========================================================
 # 12. АТОМАРНІСТЬ СТВОРЕННЯ

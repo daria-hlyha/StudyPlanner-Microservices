@@ -866,27 +866,21 @@ def test_subject_delete_with_scheduled_classes(
     authenticated_client,
     configured_subject
 ):
-
     subject_id = configured_subject
+    class_id = insert_scheduled_class(subject_id, "practical", 1)
+    other_subject = create_subject(authenticated_client, "Інша дисципліна")
+    create_class_type(authenticated_client, other_subject, "practical", 7)
+    other_class = insert_scheduled_class(other_subject, "practical", 1)
 
-    insert_scheduled_class(
-        subject_id,
-        "practical",
-        1
-    )
-
-    response = authenticated_client.delete(
-        f"/subjects/{subject_id}"
-    )
-
-    assert response.status_code == 409
-
-    # Дисципліна та її налаштування зберігаються
-    assert authenticated_client.get(
-        f"/subjects/{subject_id}"
-    ).status_code == 200
-
-    assert fetch_class_type(
-        subject_id,
-        "practical"
-    )["total_classes"] == 7
+    response = authenticated_client.delete(f"/subjects/{subject_id}")
+    assert response.status_code == 204, response.text
+    assert authenticated_client.get(f"/subjects/{subject_id}").status_code == 404
+    assert authenticated_client.get(f"/classes/{class_id}").status_code == 404
+    assert fetch_class_type(subject_id, "practical") is None
+    assert authenticated_client.get(f"/subjects/{other_subject}").status_code == 200
+    assert authenticated_client.get(f"/classes/{other_class}").status_code == 200
+    assert fetch_class_type(other_subject, "practical")["total_classes"] == 7
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM study_plan.scheduled_classes WHERE id = %s", (class_id,))
+            assert cursor.fetchone()[0] == 0

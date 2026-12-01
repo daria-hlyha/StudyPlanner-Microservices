@@ -14,6 +14,7 @@ import {
 
 import { useAuth } from '../context/useAuth.js'
 import { studyPlanApi } from '../api/studyPlan.js'
+import { useAutoFilters } from '../hooks/useAutoFilters.js'
 
 import Modal from '../components/Modal.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
@@ -48,19 +49,28 @@ export default function SubjectsPage() {
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
 
-  const [filters, setFilters] = useState({
-    ...EMPTY_FILTERS,
-  })
-
-  const [appliedFilters, setAppliedFilters] = useState({
-    ...EMPTY_FILTERS,
-  })
-
   const [loading, setLoading] = useState(true)
+  const [hasLoaded, setHasLoaded] = useState(false)
   const [revision, setRevision] = useState(0)
 
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+
+  const { filters, appliedFilters, handleFilterChange, resetFilters } =
+    useAutoFilters(EMPTY_FILTERS, () => {
+      setOffset(0)
+      setLoading(true)
+      setError('')
+    })
+
+  const validYear = filters.academic_year === '' ||
+    /^[0-9]{4}\/[0-9]{4}$/.test(filters.academic_year)
+
+  const validSemester = filters.semester === '' || (
+    /^[0-9]+$/.test(filters.semester) &&
+    Number(filters.semester) >= 1 &&
+    Number(filters.semester) <= 32767
+  )
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingSubject, setEditingSubject] = useState(null)
@@ -95,6 +105,7 @@ export default function SubjectsPage() {
         setSubjects(response.items)
         setTotal(response.total)
         setAssessmentTypes(dictionary)
+        setHasLoaded(true)
         setError('')
       } catch (requestError) {
         if (active) {
@@ -123,37 +134,6 @@ export default function SubjectsPage() {
   }
 
   // Робота з фільтрами
-
-  function handleFilterChange(event) {
-    const { name, value } = event.target
-
-    setFilters((previous) => ({
-      ...previous,
-      [name]: value,
-    }))
-  }
-
-  function applyFilters(event) {
-    event.preventDefault()
-
-    setLoading(true)
-    setError('')
-    setOffset(0)
-
-    setAppliedFilters({
-      ...filters,
-      search: filters.search.trim(),
-      academic_year: filters.academic_year.trim(),
-    })
-  }
-
-  function resetFilters() {
-    setFilters({ ...EMPTY_FILTERS })
-    setAppliedFilters({ ...EMPTY_FILTERS })
-    setOffset(0)
-    setLoading(true)
-    setError('')
-  }
 
   function changePage(newOffset) {
     setLoading(true)
@@ -348,9 +328,11 @@ export default function SubjectsPage() {
             <h2>Мої дисципліни</h2>
 
             <p>
-              {loading || error
-                ? 'Управління навчальними дисциплінами'
-                : `${hasFilters ? 'Знайдено' : 'Усього дисциплін'}: ${total}`}
+              {loading
+                ? 'Оновлення дисциплін...'
+                : error
+                  ? 'Управління навчальними дисциплінами'
+                  : `${hasFilters ? 'Знайдено' : 'Усього дисциплін'}: ${total}`}
             </p>
           </div>
 
@@ -383,7 +365,7 @@ export default function SubjectsPage() {
 
       <form
         className="resource-filters glass-panel"
-        onSubmit={applyFilters}
+        onSubmit={(event) => event.preventDefault()}
       >
 
         <div className="resource-search">
@@ -406,6 +388,7 @@ export default function SubjectsPage() {
           type="text"
           name="academic_year"
           aria-label="Навчальний рік"
+          aria-invalid={!validYear}
           value={filters.academic_year}
           onChange={handleFilterChange}
           placeholder="2026/2027"
@@ -418,6 +401,7 @@ export default function SubjectsPage() {
           type="number"
           name="semester"
           aria-label="Семестр"
+          aria-invalid={!validSemester}
           value={filters.semester}
           onChange={handleFilterChange}
           placeholder="Семестр"
@@ -446,31 +430,29 @@ export default function SubjectsPage() {
           ))}
         </select>
 
-        <button
-          type="submit"
-          className="button button-primary"
-          disabled={loading}
-        >
-          <Search size={16} />
-          Знайти
-        </button>
-
-        <button
-          type="button"
-          className="icon-button"
-          title="Скинути фільтри"
-          aria-label="Скинути фільтри"
-          onClick={resetFilters}
-          disabled={loading}
-        >
-          <RotateCcw size={17} />
-        </button>
-
+      <button
+        type="button"
+        className="filter-reset-button"
+        title="Скинути фільтри"
+        aria-label="Скинути фільтри"
+        onClick={resetFilters}
+      >
+        <RotateCcw size={16} />
+        <span>Скинути</span>
+      </button>
       </form>
+
+      {(!validYear || !validSemester) && (
+        <div className="account-hint" role="status">
+          {!validYear && 'Вкажіть навчальний рік у форматі 2026/2027. '}
+          {!validSemester && 'Вкажіть цілий номер семестру від 1 до 32767. '}
+          До виправлення діє останнє коректне значення відповідного фільтра.
+        </div>
+      )}
 
       {/* Завантаження */}
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <div className="resource-loading glass-panel">
           <div
             className="resource-spinner"
@@ -531,7 +513,7 @@ export default function SubjectsPage() {
         <>
           {/* Картки дисциплін */}
 
-          <section className="subject-grid">
+          <section className="subject-grid" aria-busy={loading}>
 
             {subjects.map((subject) => (
 
@@ -836,7 +818,7 @@ export default function SubjectsPage() {
         open={Boolean(deletingSubject)}
         title="Видалення дисципліни"
         description={
-          `Ви дійсно бажаєте видалити дисципліну «${deletingSubject?.name ?? ''}»?`
+          `Видалити дисципліну «${deletingSubject?.name ?? ''}»? Буде видалено її модулі, завдання, заняття, сесії та події. Навчальні плани залишаться.`
         }
         onClose={closeDeleteDialog}
         onConfirm={handleDelete}

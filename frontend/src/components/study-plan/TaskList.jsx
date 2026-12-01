@@ -498,7 +498,7 @@ useEffect(() => {
         open={Boolean(deletingTask)}
         title="Видалення навчального завдання"
         description={
-          `Видалити завдання «${deletingTask?.title ?? ''}»?`
+          `Видалити завдання «${deletingTask?.title ?? ''}» разом із пов’язаними сесіями та подіями?`
         }
         onClose={closeDeleteDialog}
         onConfirm={handleDelete}

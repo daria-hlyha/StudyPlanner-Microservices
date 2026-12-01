@@ -420,8 +420,8 @@ def delete_class(
                 "Scheduled class not found"
             )
 
-            # Збереження часу та контексту подій
-            repository.detach_class_events(
+            # Видалення залежних важливих подій
+            repository.delete_class_events(
                 connection=connection,
                 user_id=user_id,
                 class_id=class_id

@@ -9,6 +9,8 @@ import {
   FileText,
   Layers,
   Link2,
+  Pencil,
+  Trash2,
 } from 'lucide-react'
 
 import Modal from '../Modal.jsx'
@@ -87,6 +89,10 @@ export default function CalendarDetails({
   dictionaries = {},
   onClose,
   onSelectItem,
+  onEdit,
+  onDelete,
+  busy = false,
+  error = '',
 }) {
   const details = item?.details ?? {}
 
@@ -121,6 +127,7 @@ export default function CalendarDetails({
       }
       description="Детальна інформація про вибраний запис"
       onClose={onClose}
+      busy={busy}
       wide
     >
 
@@ -255,6 +262,7 @@ export default function CalendarDetails({
                     key={event.id}
                     type="button"
                     className="calendar-related-event"
+                    disabled={busy}
                     onClick={() => onSelectItem(event)}
                   >
 
@@ -286,12 +294,27 @@ export default function CalendarDetails({
 
           )}
 
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+          {item.task_id && (
+            <div className="calendar-detail-section">
+              <h4>Пов’язане навчальне завдання</h4>
+              <div className="modal-actions">
+                <button type="button" className="button button-secondary" disabled={busy} onClick={() => onEdit('task', item.task_id)}><Pencil size={16} /> Редагувати завдання</button>
+                <button type="button" className="button button-danger" disabled={busy} onClick={() => onDelete('task', item.task_id, details.task_title || 'Пов’язане завдання')}><Trash2 size={16} /> Видалити завдання</button>
+              </div>
+            </div>
+          )}
+
           <div className="modal-actions">
+            <button type="button" className="button button-danger" disabled={busy} onClick={() => onDelete(item.item_type, item.id, item.title)}><Trash2 size={16} /> Видалити</button>
+            <button type="button" className="button button-primary" disabled={busy} onClick={() => onEdit(item.item_type, item.id)}><Pencil size={16} /> {busy ? 'Завантаження...' : 'Редагувати'}</button>
 
             <button
               type="button"
               className="button button-secondary"
               onClick={onClose}
+              disabled={busy}
             >
               Закрити
             </button>

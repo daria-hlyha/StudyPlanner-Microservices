@@ -707,7 +707,7 @@ def test_module_not_found(
 
         getattr(service, operation)(*args)
 
-    repository.detach_module_tasks.assert_not_called()
+    repository.delete_module_tasks.assert_not_called()
 
 
 # ==========================================================
@@ -858,13 +858,13 @@ def test_delete_module_operation_order(
         for call in repository.method_calls
     ] == [
         "get_module",
-        "detach_module_tasks",
+        "delete_module_tasks",
         "delete_module",
         "get_module_group",
         "reorder_modules"
     ]
 
-    repository.detach_module_tasks.assert_called_once_with(
+    repository.delete_module_tasks.assert_called_once_with(
         connection=mock_connection,
         user_id=USER_ID,
         module_id=MODULE_ID

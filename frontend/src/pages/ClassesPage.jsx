@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom'
 
 import { useAuth } from '../context/useAuth.js'
 import { studyPlanApi } from '../api/studyPlan.js'
+import { useAutoFilters } from '../hooks/useAutoFilters.js'
 
 import Modal from '../components/Modal.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
@@ -135,17 +136,21 @@ export default function ClassesPage() {
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
 
-  const [filters, setFilters] =
-    useState({ ...EMPTY_FILTERS })
-
-  const [appliedFilters, setAppliedFilters] =
-    useState({ ...EMPTY_FILTERS })
-
   const [loading, setLoading] = useState(true)
+  const [hasLoaded, setHasLoaded] = useState(false)
   const [revision, setRevision] = useState(0)
 
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+
+  const { filters, appliedFilters, handleFilterChange, resetFilters } =
+    useAutoFilters(EMPTY_FILTERS, () => {
+      setOffset(0)
+      setLoading(true)
+      setError('')
+    })
+
+
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingClass, setEditingClass] = useState(null)
@@ -185,6 +190,7 @@ export default function ClassesPage() {
 
         setClasses(response.items)
         setTotal(response.total)
+        setHasLoaded(true)
         setSubjects(allSubjects)
         setDictionaries(allDictionaries)
         setError('')
@@ -225,36 +231,6 @@ export default function ClassesPage() {
   }
 
   // Пошук і фільтрація
-
-  function handleFilterChange(event) {
-    const { name, value } = event.target
-
-    setFilters((previous) => ({
-      ...previous,
-      [name]: value,
-    }))
-  }
-
-  function applyFilters(event) {
-    event.preventDefault()
-
-    setOffset(0)
-    setLoading(true)
-    setError('')
-
-    setAppliedFilters({
-      ...filters,
-      search: filters.search.trim(),
-    })
-  }
-
-  function resetFilters() {
-    setFilters({ ...EMPTY_FILTERS })
-    setAppliedFilters({ ...EMPTY_FILTERS })
-    setOffset(0)
-    setLoading(true)
-    setError('')
-  }
 
   function changePage(newOffset) {
     setOffset(newOffset)
@@ -456,7 +432,9 @@ export default function ClassesPage() {
             <h2>Мій навчальний розклад</h2>
 
             <p>
-              {loading || error
+              {loading && hasLoaded
+                ? 'Оновлення результатів...'
+                : loading || error
                 ? 'Планування навчальних занять'
                 : `${hasFilters ? 'Знайдено' : 'Усього занять'}: ${total}`}
             </p>
@@ -489,7 +467,7 @@ export default function ClassesPage() {
 
       <form
         className="resource-filters class-filters glass-panel"
-        onSubmit={applyFilters}
+        onSubmit={(event) => event.preventDefault()}
       >
 
         <div className="resource-search">
@@ -567,30 +545,21 @@ export default function ClassesPage() {
         </select>
 
         <button
-          type="submit"
-          className="button button-primary"
-          disabled={loading}
-        >
-          <Search size={16} />
-          Знайти
-        </button>
-
-        <button
           type="button"
-          className="icon-button"
+          className="filter-reset-button"
           title="Скинути фільтри"
           aria-label="Скинути фільтри"
           onClick={resetFilters}
-          disabled={loading}
         >
-          <RotateCcw size={17} />
+          <RotateCcw size={16} />
+          <span>Скинути</span>
         </button>
 
       </form>
 
       {/* Список занять */}
 
-      {loading ? (
+      {loading && !hasLoaded ? (
 
         <div className="resource-loading glass-panel">
           <div
@@ -1099,7 +1068,7 @@ export default function ClassesPage() {
         title="Видалення навчального заняття"
         description={
           deletingClass
-            ? `Видалити заняття з дисципліни «${getSubjectName(deletingClass.subject_id)}»?`
+            ? `Видалити заняття з дисципліни «${getSubjectName(deletingClass.subject_id)}» разом із пов’язаними подіями?`
             : ''
         }
         onClose={closeDeleteDialog}

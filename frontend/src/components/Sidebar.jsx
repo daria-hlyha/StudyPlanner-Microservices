@@ -11,9 +11,7 @@ import {
   ChartNoAxesCombined,
 } from 'lucide-react'
 
-import { useAuth } from '../context/useAuth.js'
 import LogoutDialog from './LogoutDialog.jsx'
-
 
 const navigation = [
   {
@@ -53,25 +51,7 @@ const navigation = [
   },
 ]
 
-
-
-function getDisplayName(user) {
-  return user?.profile?.full_name
-    || user?.username
-    || 'Користувач'
-}
-
-function getInitials(user) {
-  return getDisplayName(user)
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((item) => item[0]?.toUpperCase() || '')
-    .join('') || 'SP'
-}
-
 export default function Sidebar() {
-  const { user } = useAuth()
 
   return (
     <aside className="sidebar glass-panel">
@@ -85,17 +65,6 @@ export default function Sidebar() {
           <div>
             <h2>StudyPlanner</h2>
             <p>Навчальний простір</p>
-          </div>
-        </div>
-
-        <div className="sidebar-user glass-soft">
-          <div className="sidebar-user-avatar">
-            {getInitials(user)}
-          </div>
-
-          <div className="sidebar-user-meta">
-            <strong>{getDisplayName(user)}</strong>
-            <span>{user?.email}</span>
           </div>
         </div>
 

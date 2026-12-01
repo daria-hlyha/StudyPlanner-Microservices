@@ -1,0 +1,30 @@
+/* Local layout refinements for overview and profile. */
+.overview-page .hero-panel { align-items: stretch; }
+.overview-page .overview-progress {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px;
+}
+.overview-page .overview-progress .hero-side-label { margin-bottom: 0; }
+.overview-page .overview-progress strong { font-size: 28px; line-height: 1.2; }
+.overview-page .overview-progress p { margin-top: 0; }
+.overview-page .overview-progress .button { margin-top: auto; }
+.overview-page .dashboard-grid > .content-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.overview-page .dashboard-grid > .content-card > .hero-actions {
+  margin-top: auto;
+  padding-top: 18px;
+}
+.profile-grid.profile-grid-final { align-items: stretch; }
+.profile-grid-final > .profile-summary { gap: 24px; }
+.profile-grid-final .profile-summary-items { gap: 12px; }
+@media (max-width: 580px) {
+  .overview-page .overview-progress { padding: 16px; }
+  .overview-page .overview-progress .button { width: 100%; }
+}

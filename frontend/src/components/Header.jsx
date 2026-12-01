@@ -101,8 +101,6 @@ export default function Header() {
 
         <h1>{meta.title}</h1>
 
-        <p>{meta.subtitle}</p>
-
       </div>
 
       <div className="topbar-actions">

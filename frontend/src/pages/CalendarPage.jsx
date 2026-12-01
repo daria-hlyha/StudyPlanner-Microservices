@@ -11,6 +11,7 @@ import {
 
 import { useAuth } from '../context/useAuth.js'
 import { studyPlanApi } from '../api/studyPlan.js'
+import { useDebounce } from '../hooks/useDebounce.js'
 
 import usePersistentState from
   '../hooks/usePersistentState.js'
@@ -19,6 +20,9 @@ import CalendarDetails from
   '../components/study-plan/CalendarDetails.jsx'
 
 import Modal from '../components/Modal.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import CalendarRecordEditor from '../components/study-plan/CalendarRecordEditor.jsx'
+import { calendarResources } from '../components/study-plan/calendarResources.js'
 
 import '../styles/calendar.css'
 
@@ -319,11 +323,13 @@ function CalendarContent() {
     (item) => item.code === savedView
   ) ? savedView : 'month'
 
-  const [filters, setFilters] =
-    usePersistentState(
-      `${storageKey}:filters`,
-      EMPTY_FILTERS
-    )
+  const [filters, setFilters] = useState({
+    ...EMPTY_FILTERS,
+  })
+
+  const debouncedSearch = useDebounce(filters.search, 300)
+  const search = filters.search === '' ? '' : debouncedSearch.trim()
+  const { types, subject_id: subjectId, plan_id: planId } = filters
 
   const [anchor, setAnchor] = useState(todayKey)
 
@@ -333,8 +339,14 @@ function CalendarContent() {
   const [dictionaries, setDictionaries] = useState({})
 
   const [loading, setLoading] = useState(true)
+  const [hasLoaded, setHasLoaded] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [editor, setEditor] = useState(null)
+  const [deletingRecord, setDeletingRecord] = useState(null)
+  const [actionBusy, setActionBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
 
   const [metadataError, setMetadataError] =
     useState('')
@@ -398,7 +410,7 @@ function CalendarContent() {
       setError('')
 
       try {
-        if (filters.types.length === 0) {
+        if (types.length === 0) {
           if (active) setItems([])
           return
         }
@@ -409,16 +421,16 @@ function CalendarContent() {
             date_to: kyivMidnight(dateTo),
             timezone: TIMEZONE,
 
-            item_type: filters.types,
+            item_type: types,
 
             subject_id:
-              filters.subject_id || undefined,
+              subjectId || undefined,
 
             plan_id:
-              filters.plan_id || undefined,
+              planId || undefined,
 
             search:
-              filters.search.trim() || undefined,
+              search || undefined,
           })
 
         if (!active) return
@@ -431,7 +443,10 @@ function CalendarContent() {
           setError(requestError.message)
         }
       } finally {
-        if (active) setLoading(false)
+        if (active) {
+          setLoading(false)
+          setHasLoaded(true)
+        }
       }
     }
 
@@ -444,7 +459,10 @@ function CalendarContent() {
     token,
     dateFrom,
     dateTo,
-    filters,
+    types,
+    subjectId,
+    planId,
+    search,
     revision,
   ])
 
@@ -502,7 +520,51 @@ function CalendarContent() {
     setFilters({ ...EMPTY_FILTERS })
   }
 
+  async function openEditor(kind, id) {
+    if (actionBusy || !calendarResources[kind]) return
+    setActionBusy(true)
+    setActionError('')
+    try {
+      const record = await calendarResources[kind].get(token, id)
+      setEditor({ kind, record })
+    } catch (requestError) {
+      setActionError(requestError.message)
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  function openDelete(kind, id, title) {
+    if (!calendarResources[kind]) return
+    setDeleteError('')
+    setDeletingRecord({ kind, id, title })
+  }
+
+  function recordChanged() {
+    setEditor(null)
+    setDeletingRecord(null)
+    setSelectedItem(null)
+    setOverflowDay(null)
+    setActionError('')
+    setRevision((previous) => previous + 1)
+  }
+
+  async function deleteRecord() {
+    if (!deletingRecord || actionBusy) return
+    setActionBusy(true)
+    setDeleteError('')
+    try {
+      await calendarResources[deletingRecord.kind].remove(token, deletingRecord.id)
+      recordChanged()
+    } catch (requestError) {
+      setDeleteError(requestError.message)
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
   function selectItem(item) {
+    setActionError('')
     setOverflowDay(null)
     setSelectedItem(item)
   }
@@ -649,11 +711,13 @@ function CalendarContent() {
 
         <button
           type="button"
-          className="button button-secondary"
+          className="filter-reset-button"
+          title="Скинути фільтри"
+          aria-label="Скинути фільтри"
           onClick={resetFilters}
         >
           <RotateCcw size={16} />
-          Скинути
+          <span>Скинути</span>
         </button>
 
       </section>
@@ -668,7 +732,23 @@ function CalendarContent() {
 
       {/* Основний календар */}
 
-      <section className="calendar-panel glass-panel">
+      <section
+        className={
+          'calendar-panel glass-panel' +
+          (loading && hasLoaded ? ' calendar-updating' : '')
+        }
+        aria-busy={loading}
+      >
+
+        {loading && hasLoaded && (
+          <div
+            className="calendar-refresh-indicator"
+            role="status"
+          >
+            <RotateCcw size={14} />
+            Оновлення календаря...
+          </div>
+        )}
 
         <div className="calendar-toolbar">
 
@@ -756,7 +836,7 @@ function CalendarContent() {
 
         </div>
 
-        {loading ? (
+        {loading && !hasLoaded ? (
 
           <div className="resource-loading">
 
@@ -992,11 +1072,27 @@ function CalendarContent() {
       {/* Деталі конкретного запису */}
 
       <CalendarDetails
-        item={selectedItem}
+        item={editor || deletingRecord ? null : selectedItem}
         plans={plans}
         dictionaries={dictionaries}
         onClose={() => setSelectedItem(null)}
         onSelectItem={selectItem}
+        onEdit={openEditor}
+        onDelete={openDelete}
+        busy={actionBusy}
+        error={actionError}
+      />
+
+      {editor && <CalendarRecordEditor key={`${editor.kind}:${editor.record.id}`} kind={editor.kind} record={editor.record} token={token} dictionaries={dictionaries} onClose={() => setEditor(null)} onSaved={recordChanged} />}
+
+      <ConfirmDialog
+        open={Boolean(deletingRecord)}
+        title="Видалення навчального запису"
+        description={deletingRecord ? `Видалити «${deletingRecord.title}»? ${calendarResources[deletingRecord.kind].warning ?? ''}` : ''}
+        onClose={() => setDeletingRecord(null)}
+        onConfirm={deleteRecord}
+        busy={actionBusy}
+        error={deleteError}
       />
 
     </div>

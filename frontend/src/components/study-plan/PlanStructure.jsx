@@ -678,7 +678,7 @@ function requestCreateTask(groupKey) {
         open={Boolean(deletingModule)}
         title="Видалення навчального модуля"
         description={
-          `Видалити модуль «${deletingModule?.title ?? ''}»?`
+          `Видалити модуль «${deletingModule?.title ?? ''}» разом із його завданнями, пов’язаними сесіями та подіями?`
         }
         onClose={closeDeleteDialog}
         onConfirm={handleDelete}

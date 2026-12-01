@@ -950,85 +950,20 @@ def test_safe_module_delete(
         WHERE id = %s
     """, (UUID(module["id"]),)) is None
 
-    # Завдання збережено
-    task = fetch_one("""
-        SELECT
-            id,
-            plan_id,
-            subject_id,
-            module_id
-
-        FROM study_plan.study_tasks
-
-        WHERE id = %s
-    """, (task_id,))
-
-    expected_subject = (
-        UUID(subject_id)
-        if subject_group or task_has_subject
-        else None
-    )
-
-    assert task is not None
-
-    assert task["module_id"] is None
-
-    assert task["plan_id"] == UUID(plan_id)
-
-    assert task["subject_id"] == expected_subject
-
-    # Сесія та подія залишаються пов'язаними із завданням
-    session = fetch_one("""
-        SELECT task_id
-        FROM study_plan.study_sessions
-        WHERE id = %s
-    """, (session_id,))
-
-    event = fetch_one("""
-        SELECT task_id
-        FROM study_plan.important_events
-        WHERE id = %s
-    """, (event_id,))
-
-    assert session["task_id"] == task_id
-
-    assert event["task_id"] == task_id
-
-    # Перевірка фактичного контексту у структурі плану
-    response = authenticated_client.get(
-        f"/plans/{plan_id}/structure"
-    )
-
-    assert response.status_code == 200
-
-    structure = response.json()
-
-    assert structure["modules"] == []
-
-    expected_subject_string = (
-        str(expected_subject)
-        if expected_subject is not None
-        else None
-    )
-
-    for collection, resource_id in [
-        ("tasks", task_id),
-        ("sessions", session_id),
-        ("events", event_id)
+    for table, resource_id in [
+        ("study_tasks", task_id),
+        ("study_sessions", session_id),
+        ("important_events", event_id),
     ]:
+        assert fetch_one(
+            f"SELECT id FROM study_plan.{table} WHERE id = %s", (resource_id,)
+        ) is None
 
-        resource = next(
-            item
-            for item in structure[collection]
-            if item["id"] == str(resource_id)
-        )
-
-        assert resource["plan_id"] == plan_id
-
-        assert resource["subject_id"] == (
-            expected_subject_string
-        )
-
+    response = authenticated_client.get(f"/plans/{plan_id}/structure")
+    assert response.status_code == 200
+    structure = response.json()
+    for collection in ("modules", "tasks", "sessions", "events"):
+        assert structure[collection] == []
 
 # ==========================================================
 # 12. АТОМАРНІСТЬ ВИДАЛЕННЯ

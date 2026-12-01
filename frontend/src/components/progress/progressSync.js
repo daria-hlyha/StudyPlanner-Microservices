@@ -1,4 +1,5 @@
 import { progressApi } from '../../api/progress.js'
+import { studyPlanApi } from '../../api/studyPlan.js'
 
 // Синхронізація навчальних завдань Study Plan Service з Progress Service.
 //
@@ -117,4 +118,43 @@ export async function syncPlanTasks(token, structure) {
   const refreshed = await progressApi.getAllTasks(token, { plan_id: planId })
 
   return new Map(refreshed.map((item) => [item.task_id, item]))
+}
+
+// Перевірка записів відстеження, зокрема для вже видалених планів.
+// Відсутність у списку не є достатньою підставою для видалення:
+// підтверджуємо її окремим запитом до сервісу-власника завдання.
+export async function reconcileOrphanedTasks(token) {
+  const tracked = await progressApi.getAllTasks(token)
+  const existing = new Set()
+  const limit = 100
+  let offset = 0
+
+  while (true) {
+    const page = await studyPlanApi.getTasks(token, { limit, offset })
+    page.items.forEach((task) => existing.add(task.id))
+    offset += page.items.length
+    if (offset >= page.total) break
+    if (page.items.length === 0) {
+      throw new Error('Не вдалося отримати повний список завдань.')
+    }
+  }
+
+  for (const { task_id: taskId } of tracked) {
+    if (existing.has(taskId)) continue
+
+    try {
+      await studyPlanApi.getTask(token, taskId)
+      continue
+    } catch (error) {
+      if (error.status !== 404 || error.details?.detail !== 'Study task not found') {
+        throw error
+      }
+    }
+
+    try {
+      await progressApi.untrackTask(token, taskId)
+    } catch (error) {
+      if (error.status !== 404) throw error
+    }
+  }
 }

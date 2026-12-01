@@ -534,7 +534,7 @@ def test_delete_subject_with_related_task(
     authenticated_client,
     test_user_id
 ):
-    """Заборона видалення дисципліни з пов'язаним завданням."""
+    """Видалення дисципліни разом із залежним завданням."""
 
     subject = create_subject(
         authenticated_client,
@@ -568,40 +568,13 @@ def test_delete_subject_with_related_task(
 
     path = f"/subjects/{subject_id}"
 
-    # Реальний конфлікт зовнішнього ключа
     response = authenticated_client.delete(path)
-
-    assert response.status_code == 409
-
-    assert response.json() == {
-        "detail":
-            "Subject cannot be deleted because "
-            "it is associated with other resources"
-    }
-
-    # Дисципліна не повинна бути видалена
-    assert get_database_subject(str(subject_id)) is not None
-
-    # Пов'язане завдання також має залишитися
-    with get_connection() as connection:
-
-        with connection.cursor() as cursor:
-
-            cursor.execute("""
-                DELETE FROM study_plan.study_tasks
-                WHERE id = %s
-                RETURNING id
-            """, (task_id,))
-
-            assert cursor.fetchone()[0] == task_id
-
-    # Після видалення залежності операція дозволена
-    response = authenticated_client.delete(path)
-
-    assert response.status_code == 204
-
+    assert response.status_code == 204, response.text
     assert get_database_subject(str(subject_id)) is None
-
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM study_plan.study_tasks WHERE id = %s", (task_id,))
+            assert cursor.fetchone() is None
 
 # ==========================================================
 # 7. ТРАНЗАКЦІЇ ТА ROLLBACK

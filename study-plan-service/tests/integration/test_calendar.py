@@ -853,72 +853,26 @@ def test_class_time_update_in_calendar(
     )
 
 
-def test_class_delete_preserves_calendar_event(
-    authenticated_client,
-    calendar_context
-):
-
+def test_class_delete_removes_calendar_event(authenticated_client, calendar_context):
     ctx = calendar_context
-
-    before = get_calendar(authenticated_client)
-
-    lesson = next(
-        item for item in before["items"]
-        if item["id"] == ctx["class_id"]
-    )
-
-    defense_before = lesson["related_events"][0]
-
-    response = authenticated_client.delete(
-        f"/classes/{ctx['class_id']}"
-    )
-
+    response = authenticated_client.delete(f"/classes/{ctx['class_id']}")
     assert response.status_code == 204
-
-    after = get_calendar(authenticated_client)
-
-    assert after["class_count"] == 0
-    assert after["event_count"] == 2
-    assert after["grouped_event_count"] == 0
-
-    defense = next(
-        item for item in after["items"]
-        if item["id"] == ctx["defense_id"]
-    )
-
-    assert defense["class_id"] is None
-    assert defense["start_at"] == defense_before["start_at"]
-    assert defense["end_at"] == defense_before["end_at"]
-    assert defense["plan_id"] == ctx["plan_id"]
-    assert defense["subject_id"] == ctx["subject_id"]
-
-
-def test_task_delete_preserves_calendar_context(
-    authenticated_client,
-    calendar_context
-):
-
-    ctx = calendar_context
-
-    response = authenticated_client.delete(
-        f"/tasks/{ctx['task_id']}"
-    )
-
-    assert response.status_code == 204
-
     result = get_calendar(authenticated_client)
+    assert result["class_count"] == 0
+    assert result["event_count"] == 1
+    assert result["grouped_event_count"] == 0
+    assert {item["id"] for item in flatten_items(result)} == {ctx["session_id"], ctx["deadline_id"]}
 
+
+def test_task_delete_removes_calendar_dependencies(authenticated_client, calendar_context):
+    ctx = calendar_context
+    response = authenticated_client.delete(f"/tasks/{ctx['task_id']}")
+    assert response.status_code == 204
+    result = get_calendar(authenticated_client)
     assert result["class_count"] == 1
-    assert result["session_count"] == 1
-    assert result["event_count"] == 2
-
-    for item in flatten_items(result):
-
-        if item["item_type"] in ["session", "event"]:
-
-            assert item["task_id"] is None
-            assert item["plan_id"] == ctx["plan_id"]
-            assert item["subject_id"] == ctx["subject_id"]
+    assert result["session_count"] == 0
+    assert result["event_count"] == 0
+    assert {item["id"] for item in flatten_items(result)} == {ctx["class_id"]}
 
 
 # ==========================================================
@@ -1042,3 +996,32 @@ def test_calendar_record_limit(
     )
 
     assert result["total"] == 2
+
+
+
+def test_subject_delete_removes_dependencies_preserves_independent_records(authenticated_client, calendar_context):
+    ctx = calendar_context
+    independent = create_session(authenticated_client)
+    other_subject = create_subject(authenticated_client)
+    other_lesson = create_class(authenticated_client, other_subject["id"])
+    response = authenticated_client.delete(f"/subjects/{ctx['subject_id']}")
+    assert response.status_code == 204, response.text
+    for path, key in [("subjects", "subject_id"), ("modules", "module_id"), ("tasks", "task_id"),
+                      ("classes", "class_id"), ("sessions", "session_id"), ("events", "deadline_id"), ("events", "defense_id")]:
+        assert authenticated_client.get(f"/{path}/{ctx[key]}").status_code == 404
+    plan = authenticated_client.get(f"/plans/{ctx['plan_id']}/structure")
+    assert plan.status_code == 200
+    for collection in ("subjects", "modules", "tasks", "sessions", "events"):
+        assert plan.json()[collection] == []
+    assert authenticated_client.get(f"/subjects/{other_subject['id']}").status_code == 200
+    assert authenticated_client.get(f"/classes/{other_lesson['id']}").status_code == 200
+    assert authenticated_client.get(f"/sessions/{independent['id']}").status_code == 200
+    assert {item["id"] for item in flatten_items(get_calendar(authenticated_client))} == {independent["id"], other_lesson["id"]}
+
+
+def test_subject_delete_rejects_other_owner_with_dependencies(client_factory, test_user_id, other_user_id):
+    first = client_factory(test_user_id)
+    second = client_factory(other_user_id)
+    ctx = create_context(first)
+    assert second.delete(f"/subjects/{ctx['subject_id']}").status_code == 404
+    assert len(flatten_items(get_calendar(first))) == 4

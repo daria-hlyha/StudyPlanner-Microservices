@@ -319,20 +319,45 @@ def delete_subject(
     user_id: UUID,
     subject_id: UUID
 ) -> bool:
-    """Видалення дисципліни, яка належить користувачу."""
-
-    query = """
-        DELETE FROM study_plan.subjects
-        WHERE id = %s
-          AND user_id = %s
-        RETURNING id
+    """Видалення власної дисципліни та її залежностей в одній транзакції."""
+    task_query = """
+        SELECT t.id FROM study_plan.study_tasks AS t
+        LEFT JOIN study_plan.study_modules AS m ON m.id = t.module_id
+        WHERE t.user_id = %s AND (t.subject_id = %s OR m.subject_id = %s)
     """
-
     with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT id FROM study_plan.subjects
+            WHERE id = %s AND user_id = %s FOR UPDATE
+        """, (subject_id, user_id))
+        if cursor.fetchone() is None:
+            return False
 
-        cursor.execute(
-            query,
-            (subject_id, user_id)
+        cursor.execute("""
+            DELETE FROM study_plan.study_sessions
+            WHERE user_id = %s AND (subject_id = %s OR task_id IN (""" + task_query + "))",
+            (user_id, subject_id, user_id, subject_id, subject_id)
         )
-
+        cursor.execute("""
+            DELETE FROM study_plan.important_events
+            WHERE user_id = %s AND (subject_id = %s OR task_id IN (""" + task_query + """)
+                OR class_id IN (SELECT id FROM study_plan.scheduled_classes WHERE subject_id = %s))
+        """, (user_id, subject_id, user_id, subject_id, subject_id, subject_id))
+        cursor.execute(
+            "DELETE FROM study_plan.study_tasks WHERE id IN (" + task_query + ")",
+            (user_id, subject_id, subject_id)
+        )
+        cursor.execute("""
+            DELETE FROM study_plan.scheduled_classes WHERE subject_id = %s
+        """, (subject_id,))
+        cursor.execute("""
+            DELETE FROM study_plan.study_modules AS m
+            USING study_plan.study_plans AS p
+            WHERE m.plan_id = p.id AND m.subject_id = %s AND p.user_id = %s
+        """, (subject_id, user_id))
+        # Наявні CASCADE видаляють налаштування типів занять і зв'язки з планами.
+        cursor.execute("""
+            DELETE FROM study_plan.subjects
+            WHERE id = %s AND user_id = %s RETURNING id
+        """, (subject_id, user_id))
         return cursor.fetchone() is not None

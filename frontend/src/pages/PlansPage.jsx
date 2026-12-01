@@ -15,6 +15,7 @@ import {
 
 import { useAuth } from '../context/useAuth.js'
 import { studyPlanApi } from '../api/studyPlan.js'
+import { useAutoFilters } from '../hooks/useAutoFilters.js'
 
 import Modal from '../components/Modal.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
@@ -58,19 +59,21 @@ export default function PlansPage() {
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
 
-  const [filters, setFilters] = useState({
-    ...EMPTY_FILTERS,
-  })
-
-  const [appliedFilters, setAppliedFilters] = useState({
-    ...EMPTY_FILTERS,
-  })
-
   const [loading, setLoading] = useState(true)
+  const [hasLoaded, setHasLoaded] = useState(false)
   const [revision, setRevision] = useState(0)
 
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+
+  const { filters, appliedFilters, handleFilterChange, resetFilters } =
+    useAutoFilters(EMPTY_FILTERS, () => {
+      setOffset(0)
+      setLoading(true)
+      setError('')
+    })
+
+
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingPlan, setEditingPlan] = useState(null)
@@ -111,6 +114,7 @@ export default function PlansPage() {
 
         setPlans(response.items)
         setTotal(response.total)
+        setHasLoaded(true)
         setPlanTypes(dictionary)
         setError('')
       } catch (requestError) {
@@ -182,37 +186,6 @@ export default function PlansPage() {
   }
 
   // Пошук і фільтрація
-
-  function handleFilterChange(event) {
-    const { name, value } = event.target
-
-    setFilters((previous) => ({
-      ...previous,
-      [name]: value,
-    }))
-  }
-
-  function applyFilters(event) {
-    event.preventDefault()
-
-    setLoading(true)
-    setError('')
-    setOffset(0)
-
-    setAppliedFilters({
-      ...filters,
-      search: filters.search.trim(),
-    })
-  }
-
-  function resetFilters() {
-    setFilters({ ...EMPTY_FILTERS })
-    setAppliedFilters({ ...EMPTY_FILTERS })
-
-    setOffset(0)
-    setLoading(true)
-    setError('')
-  }
 
   function changePage(newOffset) {
     setOffset(newOffset)
@@ -400,7 +373,9 @@ function openPlanStructure(plan) {
             <h2>Мої навчальні плани</h2>
 
             <p>
-              {loading || error
+              {loading && hasLoaded
+                ? 'Оновлення результатів...'
+                : loading || error
                 ? 'Плануйте та організовуйте навчання'
                 : `${hasFilters ? 'Знайдено' : 'Усього планів'}: ${total}`}
             </p>
@@ -430,7 +405,7 @@ function openPlanStructure(plan) {
 
       <form
         className="resource-filters plan-filters glass-panel"
-        onSubmit={applyFilters}
+        onSubmit={(event) => event.preventDefault()}
       >
 
         <div className="resource-search">
@@ -467,30 +442,21 @@ function openPlanStructure(plan) {
         </select>
 
         <button
-          type="submit"
-          className="button button-primary"
-          disabled={loading}
-        >
-          <Search size={16} />
-          Знайти
-        </button>
-
-        <button
           type="button"
-          className="icon-button"
+          className="filter-reset-button"
           title="Скинути фільтри"
           aria-label="Скинути фільтри"
           onClick={resetFilters}
-          disabled={loading}
         >
-          <RotateCcw size={17} />
+          <RotateCcw size={16} />
+          <span>Скинути</span>
         </button>
 
       </form>
 
       {/* Список навчальних планів */}
 
-      {loading ? (
+      {loading && !hasLoaded ? (
 
         <div className="resource-loading glass-panel">
           <div
@@ -608,6 +574,7 @@ function openPlanStructure(plan) {
                       className="icon-button"
                       title="Редагувати план"
                       aria-label={`Редагувати ${plan.title}`}
+                      disabled={loading}
                       onClick={() => openEditModal(plan)}
                     >
                       <Pencil size={16} />
@@ -618,6 +585,7 @@ function openPlanStructure(plan) {
                       className="icon-button icon-button-danger"
                       title="Видалити план"
                       aria-label={`Видалити ${plan.title}`}
+                      disabled={loading}
                       onClick={() => openDeleteDialog(plan)}
                     >
                       <Trash2 size={16} />
@@ -927,7 +895,7 @@ function openPlanStructure(plan) {
         open={Boolean(deletingPlan)}
         title="Видалення навчального плану"
         description={
-          `Ви дійсно бажаєте видалити план «${deletingPlan?.title ?? ''}»?`
+          `Ви дійсно бажаєте видалити план «${deletingPlan?.title ?? ''}»? Разом із планом буде видалено його модулі, завдання, сесії та події, зокрема пов’язані із завданнями. Дисципліни та незалежні заняття залишаться. Цю дію неможливо скасувати.`
         }
         onClose={closeDeleteDialog}
         onConfirm={handleDelete}

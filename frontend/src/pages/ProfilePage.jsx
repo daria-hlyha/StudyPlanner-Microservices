@@ -9,6 +9,8 @@ import {
   LockKeyhole,
 } from 'lucide-react'
 
+import '../styles/final-layout.css'
+
 import { useAuth } from '../context/useAuth.js'
 
 function buildForm(user) {
@@ -95,7 +97,7 @@ export default function ProfilePage() {
   }
   return (
     <div className="page-stack">
-      <section className="profile-grid">
+      <section className="profile-grid profile-grid-final">
         <aside className="profile-summary glass-panel">
           <div className="profile-summary-top">
             {form.avatar_url ? (
@@ -131,7 +133,7 @@ export default function ProfilePage() {
                 <span>Ролі</span>
                 <strong>
                   {user?.roles?.length
-                    ? user.roles.join(', ')
+                    ? user.roles.map((role) => ({ owner: 'Власник', observer: 'Спостерігач', commenter: 'Коментатор' })[role] || role).join(', ')
                     : 'Без ролей'}
                 </strong>
               </div>
@@ -156,9 +158,6 @@ export default function ProfilePage() {
           <div className="card-heading">
             <div>
               <h3>Редагування профілю</h3>
-              <p className="card-subtitle">
-                Дані зберігаються через Auth Service.
-              </p>
             </div>
           </div>
 

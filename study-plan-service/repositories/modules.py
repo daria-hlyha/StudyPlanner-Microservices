@@ -379,49 +379,32 @@ def reorder_modules(
 
 
 # ==========================================================
-# 8. ВІДОКРЕМЛЕННЯ ЗАВДАНЬ ВІД МОДУЛЯ
+# 8. ВИДАЛЕННЯ ЗАВДАНЬ МОДУЛЯ
 # ==========================================================
 
-def detach_module_tasks(
+def delete_module_tasks(
     connection: Connection,
     user_id: UUID,
     module_id: UUID
 ) -> int:
-    """Збереження завдань та їхнього навчального контексту."""
-
-    query = """
-        UPDATE study_plan.study_tasks AS t
-
-        SET
-            plan_id = m.plan_id,
-
-            subject_id = COALESCE(
-                m.subject_id,
-                t.subject_id
-            ),
-
-            module_id = NULL,
-
-            updated_at = CURRENT_TIMESTAMP
-
-        FROM study_plan.study_modules AS m
-
-        JOIN study_plan.study_plans AS p
-            ON p.id = m.plan_id
-
-        WHERE t.module_id = m.id
-          AND m.id = %s
-          AND p.user_id = %s
-          AND t.user_id = p.user_id
+    """Видалення завдань модуля та їхніх залежних записів."""
+    task_query = """
+        SELECT t.id FROM study_plan.study_tasks AS t
+        JOIN study_plan.study_modules AS m ON m.id = t.module_id
+        JOIN study_plan.study_plans AS p ON p.id = m.plan_id
+        WHERE m.id = %s AND p.user_id = %s AND t.user_id = p.user_id
     """
-
     with connection.cursor() as cursor:
-
+        for table in ("study_sessions", "important_events"):
+            query = sql.SQL("""
+                DELETE FROM study_plan.{table}
+                WHERE user_id = %s AND task_id IN ({tasks})
+            """).format(table=sql.Identifier(table), tasks=sql.SQL(task_query))
+            cursor.execute(query, (user_id, module_id, user_id))
         cursor.execute(
-            query,
+            "DELETE FROM study_plan.study_tasks WHERE id IN (" + task_query + ")",
             (module_id, user_id)
         )
-
         return cursor.rowcount
 
 

@@ -375,99 +375,38 @@ def has_task_dependencies(
 
 
 # ==========================================================
-# 7. ЗБЕРЕЖЕННЯ ПОВ'ЯЗАНИХ НАВЧАЛЬНИХ СЕСІЙ
+# 7. ВИДАЛЕННЯ ПОВ'ЯЗАНИХ НАВЧАЛЬНИХ СЕСІЙ
 # ==========================================================
 
-def detach_task_sessions(
+def delete_task_sessions(
     connection: Connection,
     user_id: UUID,
-    task_id: UUID,
-    plan_id: UUID | None,
-    subject_id: UUID | None
+    task_id: UUID
 ) -> int:
-
-    query = """
-        UPDATE study_plan.study_sessions
-
-        SET
-            task_id = NULL,
-            plan_id = %s,
-            subject_id = %s,
-            updated_at = CURRENT_TIMESTAMP
-
-        WHERE task_id = %s
-          AND user_id = %s
-    """
-
+    """Видалення записів, прив'язаних до завдання користувача."""
     with connection.cursor() as cursor:
-
-        cursor.execute(
-            query,
-            (
-                plan_id,
-                subject_id,
-                task_id,
-                user_id
-            )
-        )
-
+        cursor.execute("""
+            DELETE FROM study_plan.study_sessions
+            WHERE task_id = %s AND user_id = %s
+        """, (task_id, user_id))
         return cursor.rowcount
 
 
 # ==========================================================
-# 8. ЗБЕРЕЖЕННЯ ПОВ'ЯЗАНИХ ВАЖЛИВИХ ПОДІЙ
+# 8. ВИДАЛЕННЯ ПОВ'ЯЗАНИХ ВАЖЛИВИХ ПОДІЙ
 # ==========================================================
 
-def detach_task_events(
+def delete_task_events(
     connection: Connection,
     user_id: UUID,
-    task_id: UUID,
-    plan_id: UUID | None,
-    subject_id: UUID | None
+    task_id: UUID
 ) -> int:
-
-    query = """
-        UPDATE study_plan.important_events
-
-        SET
-            task_id = NULL,
-
-            plan_id = %s,
-
-            subject_id = CASE
-
-                -- Подія зберігає дисципліну заняття
-                WHEN class_id IS NOT NULL
-                    THEN NULL
-
-                -- Інакше зберігається фактична
-                -- дисципліна завдання або власна
-                -- дисципліна події
-                ELSE COALESCE(
-                    %s,
-                    subject_id
-                )
-
-            END,
-
-            updated_at = CURRENT_TIMESTAMP
-
-        WHERE task_id = %s
-          AND user_id = %s
-    """
-
+    """Видалення записів, прив'язаних до завдання користувача."""
     with connection.cursor() as cursor:
-
-        cursor.execute(
-            query,
-            (
-                plan_id,
-                subject_id,
-                task_id,
-                user_id
-            )
-        )
-
+        cursor.execute("""
+            DELETE FROM study_plan.important_events
+            WHERE task_id = %s AND user_id = %s
+        """, (task_id, user_id))
         return cursor.rowcount
 
 

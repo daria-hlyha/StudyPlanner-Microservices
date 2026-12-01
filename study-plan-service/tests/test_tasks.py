@@ -742,8 +742,8 @@ def test_task_not_found(mock_service, operation):
 
         getattr(service, operation)(*args)
 
-    repository.detach_task_sessions.assert_not_called()
-    repository.detach_task_events.assert_not_called()
+    repository.delete_task_sessions.assert_not_called()
+    repository.delete_task_events.assert_not_called()
 
 
 # ==========================================================
@@ -767,22 +767,20 @@ def test_safe_delete_operation_order(
         for call in repository.method_calls
     ] == [
         "get_task",
-        "detach_task_sessions",
-        "detach_task_events",
+        "delete_task_sessions",
+        "delete_task_events",
         "delete_task"
     ]
 
     for operation in [
-        repository.detach_task_sessions,
-        repository.detach_task_events
+        repository.delete_task_sessions,
+        repository.delete_task_events
     ]:
 
         operation.assert_called_once_with(
             connection=mock_connection,
             user_id=USER_ID,
-            task_id=TASK_ID,
-            plan_id=PLAN_ID,
-            subject_id=SUBJECT_ID
+            task_id=TASK_ID
         )
 
 

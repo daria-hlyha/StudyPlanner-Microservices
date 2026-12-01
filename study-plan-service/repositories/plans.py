@@ -262,87 +262,43 @@ def update_plan(
 
 
 # ==========================================================
-# 6. ВІДОКРЕМЛЕННЯ ЗАВДАНЬ ВІД МОДУЛІВ ПЛАНУ
+# 6. ВИДАЛЕННЯ ЗАЛЕЖНИХ РЕСУРСІВ ПЛАНУ
 # ==========================================================
 
-def detach_module_tasks(
-    connection: Connection,
-    user_id: UUID,
-    plan_id: UUID
-) -> int:
-    """Збереження завдань перед видаленням модулів плану."""
-
-    query = """
-        UPDATE study_plan.study_tasks AS t
-
-        SET
-            subject_id = COALESCE(
-                m.subject_id,
-                t.subject_id
-            ),
-            module_id = NULL,
-            plan_id = NULL,
-            updated_at = CURRENT_TIMESTAMP
-
-        FROM study_plan.study_modules AS m
-
-        JOIN study_plan.study_plans AS p
-            ON p.id = m.plan_id
-
-        WHERE t.module_id = m.id
-          AND m.plan_id = %s
-          AND p.user_id = %s
-          AND t.user_id = p.user_id
-    """
-
-    with connection.cursor() as cursor:
-
-        cursor.execute(
-            query,
-            (plan_id, user_id)
-        )
-
-        return cursor.rowcount
-
-
-# ==========================================================
-# 7. ВІДОКРЕМЛЕННЯ ПРЯМИХ ЗВ'ЯЗКІВ ІЗ ПЛАНОМ
-# ==========================================================
-
-def detach_plan_resources(
+def delete_plan_resources(
     connection: Connection,
     user_id: UUID,
     plan_id: UUID
 ) -> None:
-    """Збереження ресурсів, безпосередньо пов'язаних із планом."""
+    """Видалення прямих і успадкованих ресурсів власного плану."""
 
-    tables = (
-        "study_tasks",
-        "study_sessions",
-        "important_events"
-    )
+    # Завдання можуть належати плану прямо або через модуль.
+    task_query = """
+        SELECT t.id
+        FROM study_plan.study_tasks AS t
+        LEFT JOIN study_plan.study_modules AS m ON m.id = t.module_id
+        WHERE t.user_id = %s
+          AND (t.plan_id = %s OR m.plan_id = %s)
+    """
 
     with connection.cursor() as cursor:
-
-        for table_name in tables:
-
+        # Спочатку ресурси, що посилаються на завдання.
+        for table in ("study_sessions", "important_events"):
             query = sql.SQL("""
-                UPDATE study_plan.{table}
-
-                SET
-                    plan_id = NULL,
-                    updated_at = CURRENT_TIMESTAMP
-
-                WHERE plan_id = %s
-                  AND user_id = %s
+                DELETE FROM study_plan.{table}
+                WHERE user_id = %s
+                  AND (plan_id = %s OR task_id IN ({tasks}))
             """).format(
-                table=sql.Identifier(table_name)
+                table=sql.Identifier(table),
+                tasks=sql.SQL(task_query)
             )
+            cursor.execute(query, (user_id, plan_id, user_id, plan_id, plan_id))
 
-            cursor.execute(
-                query,
-                (plan_id, user_id)
-            )
+        cursor.execute(
+            """DELETE FROM study_plan.study_tasks
+               WHERE id IN (""" + task_query + ")",
+            (user_id, plan_id, plan_id)
+        )
 
 
 # ==========================================================
@@ -354,7 +310,7 @@ def delete_plan_modules(
     user_id: UUID,
     plan_id: UUID
 ) -> int:
-    """Видалення модулів після відокремлення завдань."""
+    """Видалення модулів після видалення залежних завдань."""
 
     query = """
         DELETE FROM study_plan.study_modules AS m
