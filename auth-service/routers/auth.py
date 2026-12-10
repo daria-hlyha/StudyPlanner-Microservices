@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from dependencies import get_current_user
 from models import Profile, RevokedToken, Role, User
+from rabbitmq import publish_event
 from schemas import (
     TokenResponse,
     TokenVerifyResponse,
@@ -66,6 +67,16 @@ def register_user(data: UserRegisterRequest, db: Session = Depends(get_db)):
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
+
+    publish_event(
+        event_type="auth.user.registered",
+        data={
+            "user_id": str(new_user.user_id),
+            "username": new_user.username,
+            "email": new_user.email,
+            "roles": [role.name for role in new_user.roles],
+        },
+    )
 
     return serialize_user(new_user)
 
