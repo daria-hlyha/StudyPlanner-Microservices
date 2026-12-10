@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import SharedAccessPanel from '../components/SharedAccessPanel.jsx'
+
 
 import {
   BadgeCheck,
@@ -345,7 +347,8 @@ export default function ProfilePage() {
             </button>
           </div>
         </form>
-      </section>
-    </div>
+          </section>   
+        <SharedAccessPanel />
+    </div >
   )
 }

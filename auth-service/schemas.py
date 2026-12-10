@@ -1,5 +1,5 @@
 ﻿from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
@@ -75,3 +75,53 @@ class UserPublicResponse(BaseModel):
     institution_or_group: Optional[str] = None
     avatar_url: Optional[str] = None
     bio: Optional[str] = None
+
+
+
+class UserRoleAssignRequest(BaseModel):
+    role_name: Literal["owner", "viewer", "commenter"] = Field(
+        ..., description="Назва ролі: owner, viewer або commenter"
+    )
+
+
+class UserRolesResponse(BaseModel):
+    user_id: UUID
+    username: str
+    roles: List[RoleResponse]
+
+
+class ResourceAccessGrantRequest(BaseModel):
+    resource_id: UUID = Field(..., description="UUID навчального плану або розкладу")
+    resource_type: str = Field(default="study_plan", max_length=50)
+    target_user_id: UUID = Field(..., description="UUID користувача, якому надається доступ")
+    role_name: Literal["viewer", "commenter"] = Field(
+        ..., description="Рівень доступу: viewer (спостерігач) або commenter (коментатор)"
+    )
+
+
+class ResourceAccessUpdateRequest(BaseModel):
+    role_name: Literal["viewer", "commenter"] = Field(
+        ..., description="Новий рівень доступу: viewer або commenter"
+    )
+
+
+class ResourceAccessResponse(BaseModel):
+    access_id: UUID
+    resource_id: UUID
+    resource_type: str
+    owner_id: UUID
+    user_id: UUID
+    username: str
+    full_name: Optional[str] = None
+    role: str
+    granted_at: datetime
+
+
+class AccessCheckResponse(BaseModel):
+    has_access: bool
+    resource_id: UUID
+    user_id: UUID
+    role: Optional[str] = None  # owner, viewer, commenter або None
+    can_view: bool
+    can_comment: bool
+    can_edit: bool
