@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from database import Base, SessionLocal, engine, get_db
 from models import Role
-from rabbitmq import get_rabbitmq_connection
+from rabbitmq import get_rabbitmq_connection, start_rabbitmq_consumer
 from routers import auth, roles, users
 
 DEFAULT_ROLES = [
@@ -31,7 +31,12 @@ def init_db():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    yield
+    stop_event, consumer_thread = start_rabbitmq_consumer()
+    try:
+        yield
+    finally:
+        stop_event.set()
+        consumer_thread.join(timeout=5.0)
 
 
 app = FastAPI(
