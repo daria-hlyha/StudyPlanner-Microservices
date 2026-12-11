@@ -2431,3 +2431,78 @@
     grid-column: auto;
   }
 }
+/* Група кнопок налаштування та створення */
+
+.duration-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .duration-toolbar-actions {
+    width: 100%;
+  }
+
+  .duration-toolbar-actions .button {
+    flex: 1;
+  }
+}
+
+
+/* ==========================================================
+   НАЛАШТУВАННЯ ТРИВАЛОСТІ
+   ========================================================== */
+
+/* Група кнопок налаштування та створення */
+
+.duration-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Поле введення тривалості */
+
+.duration-input-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.duration-input-wrapper input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+/* Одиниця вимірювання */
+
+.duration-input-unit {
+  font-size: 14px;
+  color: #71819b;
+}
+
+/* Позначення персонального значення */
+
+.duration-custom-label {
+  color: #6554d9;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Адаптивне відображення */
+
+@media (max-width: 640px) {
+  .duration-toolbar-actions {
+    width: 100%;
+  }
+
+  .duration-toolbar-actions .button {
+    flex: 1;
+  }
+}

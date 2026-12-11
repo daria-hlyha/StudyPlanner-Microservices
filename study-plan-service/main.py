@@ -56,7 +56,7 @@ from routers.events import router as events_router
 
 from routers.calendar import router as calendar_router
 
-
+from routers.duration_settings import router as duration_settings_router
 
 
 
@@ -222,6 +222,9 @@ def create_app() -> FastAPI:
     application.include_router(sessions_router)
     application.include_router(events_router)
     application.include_router(calendar_router)
+    application.include_router(duration_settings_router)
+
+
 
     # Створення окремого реєстру метрик для застосунку
     registry = CollectorRegistry(auto_describe=True)

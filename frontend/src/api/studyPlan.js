@@ -53,6 +53,15 @@ function post(path, token, body) {
   })
 }
 
+// PUT-запит
+function put(path, token, body) {
+  return apiRequest(SERVICE, path, {
+    method: 'PUT',
+    token,
+    body,
+  })
+}
+
 // PATCH-запит
 function patch(path, token, body) {
   return apiRequest(SERVICE, path, {
@@ -424,5 +433,25 @@ export const studyPlanApi = {
       timezone: 'Europe/Kyiv',
       ...params,
     })
+  },
+
+  // ========================================
+  // 12. НАЛАШТУВАННЯ ТРИВАЛОСТІ
+  // ========================================
+
+  getDurationSettings(token) {
+    return get('/duration-settings', token)
+  },
+
+  updateDurationSettings(token, data) {
+    return put('/duration-settings', token, data)
+  },
+
+  resetDurationSettings(token, activityType) {
+    const path = activityType
+      ? `/duration-settings?activity_type=${encodeURIComponent(activityType)}`
+      : '/duration-settings'
+
+    return remove(path, token)
   },
 }

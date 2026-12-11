@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import Modal from '../Modal.jsx'
 import { calendarResources } from './calendarResources.js'
-
+import {
+  getActivityDuration,
+  calculateEndTime,
+  calculateDuration,
+} from '../../utils/duration.js'
 
 // Як і в інших формах проєкту, datetime-local використовує час браузера.
 function localTime(value) {
@@ -19,17 +23,123 @@ function buildForm(record) {
   }
 }
 
-export default function CalendarRecordEditor({ kind, record, token, dictionaries, onClose, onSaved }) {
+export default function CalendarRecordEditor({
+  kind,
+  record,
+  token,
+  dictionaries,
+  durationSettings = [],
+  onClose,
+  onSaved,
+}) {
   const [form, setForm] = useState(() => buildForm(record))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [timeChangeMode, setTimeChangeMode] =
+  useState('keep_duration')
   const resource = calendarResources[kind]
+
+  // Визначення категорії навчальної активності
+
+  const activityType =
+    kind === 'class'
+      ? 'class_type'
+      : kind === 'session'
+        ? 'session_type'
+        : null
+
+  // Фактична тривалість
+
+  const formDuration = calculateDuration(
+    form.start_at,
+    form.end_at
+  )
+
+  // Налаштована тривалість
+
+  const configuredDuration = activityType
+    ? getActivityDuration(
+        durationSettings,
+        activityType,
+        form[activityType]
+      )
+    : null
+
   const linkedClass = kind === 'event' && Boolean(record.direct_links?.class_id ?? record.class_id)
 
+
   function change(name, value) {
-    setForm((previous) => ({ ...previous, [name]: value }))
+    setForm((previous) => {
+      const updated = {
+        ...previous,
+        [name]: value,
+      }
+
+      // Для подій та завдань логіка не змінюється
+
+      if (!activityType) {
+        return updated
+      }
+
+      // Зміна типу заняття або сесії
+
+      if (name === activityType) {
+        const duration = getActivityDuration(
+          durationSettings,
+          activityType,
+          updated[activityType]
+        )
+
+        updated.end_at = calculateEndTime(
+          updated.start_at,
+          duration
+        )
+      }
+
+      // Зміна часу початку
+
+      if (name === 'start_at') {
+
+        // Збереження завершення університетського заняття
+
+        if (
+          kind === 'class' &&
+          timeChangeMode === 'keep_end' &&
+          previous.end_at
+        ) {
+          return updated
+        }
+
+        // Отримання фактичної тривалості
+
+        const previousDuration = calculateDuration(
+          previous.start_at,
+          previous.end_at
+        )
+
+        // Отримання налаштованої тривалості
+
+        const defaultDuration = getActivityDuration(
+          durationSettings,
+          activityType,
+          updated[activityType]
+        )
+
+        const duration =
+          previousDuration ?? defaultDuration
+
+        updated.end_at = calculateEndTime(
+          updated.start_at,
+          duration
+        )
+      }
+
+      return updated
+    })
+
     setError('')
   }
+
 
   function field(name, label, type = 'text', options = {}) {
     return <div className="form-field">
@@ -112,7 +222,93 @@ export default function CalendarRecordEditor({ kind, record, token, dictionaries
         {kind === 'session' && select('session_type', 'Тип сесії', 'session_type')}
         {kind === 'event' && <>{select('event_type', 'Тип події', 'event_type')}{field('event_url', 'Посилання', 'url')}{linkedClass ? <p>Дата та час успадковуються від заняття.</p> : <div className="form-field"><label htmlFor="calendar-edit-mode">Дата та час</label><select id="calendar-edit-mode" value={form.time_mode} disabled={busy} onChange={(event) => change('time_mode', event.target.value)}><option value="date">Увесь день</option><option value="time">Визначений час</option></select></div>}</>}
         {kind === 'event' && !linkedClass && form.time_mode === 'date' && field('event_date', 'Дата', 'date', { required: true })}
-        {(kind === 'class' || kind === 'session' || (kind === 'event' && !linkedClass && form.time_mode === 'time')) && <>{field('start_at', 'Початок', 'datetime-local', { required: true })}{!(kind === 'event' && form.event_type === 'deadline') && field('end_at', 'Завершення', 'datetime-local', { required: kind !== 'event' })}</>}
+
+        {/* Режим перерахунку часу заняття */}
+
+        {kind === 'class' && (
+          <div className="form-field resource-field-wide">
+
+            <label htmlFor="calendar-time-change-mode">
+              При зміні початку заняття
+            </label>
+
+            <select
+              id="calendar-time-change-mode"
+              value={timeChangeMode}
+              onChange={(event) =>
+                setTimeChangeMode(event.target.value)
+              }
+              disabled={busy}
+            >
+              <option value="keep_duration">
+                Зберігати тривалість заняття
+              </option>
+
+              <option
+                value="keep_end"
+                disabled={!form.end_at}
+              >
+                Зберігати час завершення
+              </option>
+            </select>
+
+            <small>
+              {timeChangeMode === 'keep_duration'
+                ? 'Час завершення автоматично переноситься разом із початком заняття.'
+                : 'Час завершення залишається незмінним, а тривалість перераховується.'}
+            </small>
+
+          </div>
+        )}
+
+
+        {(kind === 'class' ||
+          kind === 'session' ||
+          (kind === 'event' &&
+            !linkedClass &&
+            form.time_mode === 'time')) && (
+          <>
+            {field(
+              'start_at',
+              'Початок',
+              'datetime-local',
+              { required: true }
+            )}
+
+            {!(kind === 'event' &&
+              form.event_type === 'deadline') && (
+              <div className="calendar-end-field">
+
+                {field(
+                  'end_at',
+                  'Завершення',
+                  'datetime-local',
+                  { required: kind !== 'event' }
+                )}
+
+                {activityType && (
+                  <div className="calendar-duration-info">
+
+                    {formDuration !== null && (
+                      <small>
+                        Фактична тривалість: {formDuration} хв
+                      </small>
+                    )}
+
+                    {configuredDuration !== null && (
+                      <small>
+                        Налаштована тривалість: {configuredDuration} хв
+                      </small>
+                    )}
+
+                  </div>
+                )}
+
+              </div>
+            )}
+          </>
+        )}
+
         <div className="form-field resource-field-wide"><label htmlFor="calendar-edit-description">Опис та примітки</label><textarea id="calendar-edit-description" rows={3} value={form.description ?? ''} onChange={(event) => change('description', event.target.value)} disabled={busy}/></div>
       </div>
       <div className="modal-actions"><button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>Скасувати</button><button type="submit" className="button button-primary" disabled={busy}>{busy ? 'Збереження...' : 'Зберегти зміни'}</button></div>
