@@ -2506,3 +2506,224 @@
     flex: 1;
   }
 }
+
+
+/* ==========================================================
+   СПІЛЬНИЙ ДОСТУП ДО НАВЧАЛЬНИХ ПЛАНІВ
+   ========================================================== */
+
+.plan-scope-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.plan-scope-tabs .plan-tab {
+  justify-content: center;
+}
+
+
+/* Роль доступу в картці плану */
+
+.shared-plan-access {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 7px;
+
+  padding: 6px 10px;
+  border-radius: 8px;
+
+  background: #eeebff;
+  color: #6554c0;
+
+  font-size: 12px;
+  font-weight: 600;
+}
+
+
+/* Інформаційна панель спільного доступу */
+
+.shared-access-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  padding: 16px 20px;
+}
+
+.shared-access-banner-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+
+  border-radius: 12px;
+
+  background: #eeebff;
+  color: #6554c0;
+}
+
+.shared-access-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-access-copy strong {
+  font-size: 15px;
+}
+
+.shared-access-copy p {
+  margin: 5px 0 0;
+
+  color: #71819b;
+
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+
+/* Вкладки спільного плану */
+
+.shared-plan-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Ієрархічна структура */
+
+.shared-group-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  padding: 14px;
+
+  cursor: pointer;
+  list-style: none;
+}
+
+.shared-group-summary::-webkit-details-marker {
+  display: none;
+}
+
+.shared-group-summary::before {
+  content: '›';
+
+  font-size: 22px;
+  font-weight: 600;
+  color: #71819b;
+
+  transition: transform 0.15s ease;
+}
+
+.shared-group[open] > .shared-group-summary::before {
+  transform: rotate(90deg);
+}
+
+.shared-group-summary:focus-visible {
+  outline: 2px solid #6554d9;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+
+/* Картки доступних ресурсів */
+
+.shared-resource-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shared-resource-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  padding: 14px;
+
+  border: 1px solid rgba(130, 145, 170, 0.2);
+  border-radius: 12px;
+
+  background: rgba(130, 145, 170, 0.04);
+}
+
+.shared-resource-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+
+  border-radius: 10px;
+
+  background: #eeebff;
+  color: #6554c0;
+}
+
+.shared-resource-content {
+  flex: 1;
+  min-width: 0;
+
+  overflow-wrap: anywhere;
+}
+
+.shared-resource-content h4 {
+  margin: 4px 0 6px;
+
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.shared-resource-content p {
+  margin: 4px 0;
+
+  color: #71819b;
+
+  font-size: 13px;
+  line-height: 1.5;
+
+  white-space: pre-wrap;
+}
+
+
+/* Адаптивність */
+
+@media (max-width: 640px) {
+
+  .shared-access-banner {
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+
+  .shared-access-banner .button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .shared-plan-tabs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shared-group-summary {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .shared-resource-card {
+    padding: 10px;
+  }
+
+}
+.shared-access-copy .shared-plan-access {
+  display: flex;
+  width: fit-content;
+  margin-top: 8px;
+  margin-bottom: 5px;
+}

@@ -137,6 +137,10 @@ export const studyPlanApi = {
     return get('/plans', token, params)
   },
 
+  getSharedPlans(token, params = {}) {
+    return get('/plans/shared', token, params)
+  },
+
   getPlan(token, planId) {
     return get(
       `/plans/${encode(planId)}`,
