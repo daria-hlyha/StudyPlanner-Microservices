@@ -7,7 +7,7 @@ from database import get_connection
 logger = logging.getLogger("progress-service")
 
 # Поточна версія структури таблиць сервісу
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 # Версія 2: UUID-ідентифікатори, 4 статуси, необов'язкові план і модуль
@@ -69,6 +69,18 @@ CREATE INDEX goals_user_idx ON progress.goals (user_id);
 """
 
 
+# Версія 3 (ПЗ № 4): журнал оброблених подій RabbitMQ.
+# Захищає від повторної обробки того самого повідомлення (ідемпотентність).
+SCHEMA_V3_SQL = """
+CREATE TABLE IF NOT EXISTS progress.processed_events (
+    event_id      UUID         PRIMARY KEY,
+    event_type    VARCHAR(100) NOT NULL,
+    source        VARCHAR(100) NULL,
+    processed_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+"""
+
+
 def apply_schema(cursor) -> None:
     # Блокування, щоб структуру не змінювали одночасно два процеси
     cursor.execute("SELECT pg_advisory_xact_lock(732001)")
@@ -84,14 +96,20 @@ def apply_schema(cursor) -> None:
     if current >= SCHEMA_VERSION:
         return
 
-    # Перехід на версію 2. Таблиці версії 1 містили лише тестові дані ПЗ № 3
-    # з числовими ідентифікаторами, тому вони замінюються новою структурою.
-    cursor.execute("""
-        DROP TABLE IF EXISTS progress.status_history;
-        DROP TABLE IF EXISTS progress.goals;
-        DROP TABLE IF EXISTS progress.tasks;
-    """)
-    cursor.execute(SCHEMA_V2_SQL)
+    if current < 2:
+        # Перехід на версію 2. Таблиці версії 1 містили лише тестові дані ПЗ № 3
+        # з числовими ідентифікаторами, тому вони замінюються новою структурою.
+        cursor.execute("""
+            DROP TABLE IF EXISTS progress.status_history;
+            DROP TABLE IF EXISTS progress.goals;
+            DROP TABLE IF EXISTS progress.tasks;
+        """)
+        cursor.execute(SCHEMA_V2_SQL)
+
+    if current < 3:
+        # Перехід на версію 3 без втрати даних: лише нова таблиця
+        cursor.execute(SCHEMA_V3_SQL)
+
     cursor.execute("INSERT INTO progress.schema_version (version) VALUES (%s)", (SCHEMA_VERSION,))
     logger.info("Progress schema upgraded to version %s", SCHEMA_VERSION)
 
