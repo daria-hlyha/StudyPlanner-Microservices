@@ -118,3 +118,42 @@ Pagination = Annotated[
     PaginationParams,
     Depends(get_pagination)
 ]
+
+
+# ==========================================================
+# 4. АВТЕНТИФІКОВАНИЙ КОРИСТУВАЧ І JWT
+# ==========================================================
+
+@dataclass(frozen=True)
+class AuthenticatedUser:
+    """Дані автентифікованого користувача."""
+
+    user_id: UUID
+    token: str
+
+
+def get_authenticated_user(
+    user_id: CurrentUserId,
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(bearer_scheme)
+    ]
+) -> AuthenticatedUser:
+    """Отримання перевіреного користувача та його JWT."""
+
+    if credentials is None or not credentials.credentials:
+        raise UnauthorizedError()
+
+    if credentials.scheme.lower() != "bearer":
+        raise UnauthorizedError()
+
+    return AuthenticatedUser(
+        user_id=user_id,
+        token=credentials.credentials
+    )
+
+
+CurrentAuthenticatedUser = Annotated[
+    AuthenticatedUser,
+    Depends(get_authenticated_user)
+]

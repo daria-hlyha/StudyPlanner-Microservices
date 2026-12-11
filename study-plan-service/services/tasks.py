@@ -41,6 +41,21 @@ from services.common import (
     write_transaction
 )
 
+from services.plan_access import require_plan_view
+
+from services.integration_events import (
+    enqueue_task_created,
+    enqueue_task_updated,
+    enqueue_task_deleted
+)
+
+
+
+
+
+
+
+
 
 CONTEXT_FIELDS = (
     "subject_id",
@@ -183,6 +198,7 @@ def validate_task_context(
 # 2. СТВОРЕННЯ НАВЧАЛЬНОГО ЗАВДАННЯ
 # ==========================================================
 
+
 def create_task(
     user_id: UUID,
     data: TaskCreate
@@ -208,6 +224,13 @@ def create_task(
                 result
             )
 
+            # Збереження інтеграційної події
+            # у тій самій транзакції
+            enqueue_task_created(
+                connection=connection,
+                task=response
+            )
+
     except ForeignKeyViolation:
 
         raise ConflictError(
@@ -222,6 +245,7 @@ def create_task(
 # 3. ОТРИМАННЯ СПИСКУ ЗАВДАНЬ
 # ==========================================================
 
+
 def list_tasks(
     user_id: UUID,
     pagination: PaginationParams,
@@ -229,7 +253,8 @@ def list_tasks(
     subject_id: UUID | None = None,
     module_id: UUID | None = None,
     task_type: str | None = None,
-    search: str | None = None
+    search: str | None = None,
+    token: str | None = None
 ) -> TaskListResponse:
 
     with get_connection() as connection:
@@ -242,46 +267,86 @@ def list_tasks(
                 READ ONLY
             """)
 
-        # Перевірка власності переданих фільтрів
-        if plan_id is not None:
+        # За замовчуванням лише власні завдання
+        owner_id = user_id
 
-            require_resource(
-                plans_repository.get_plan(
+        effective_plan_id = plan_id
+
+        # 1. Визначення фактичного плану модуля
+        if module_id is not None:
+
+            module_plan_id = (
+                modules_repository.get_module_plan_id(
                     connection=connection,
-                    user_id=user_id,
-                    plan_id=plan_id
-                ),
-                "Study plan not found"
+                    module_id=module_id
+                )
             )
 
+            if module_plan_id is None:
+                raise NotFoundError(
+                    "Study module not found"
+                )
+
+            # Модуль повинен належати зазначеному плану
+            if (
+                plan_id is not None
+                and plan_id != module_plan_id
+            ):
+                raise NotFoundError(
+                    "Study module not found"
+                )
+
+            effective_plan_id = module_plan_id
+
+        # 2. Перевірка права перегляду плану
+        if effective_plan_id is not None:
+
+            access = require_plan_view(
+                connection=connection,
+                user_id=user_id,
+                plan_id=effective_plan_id,
+                token=token
+            )
+
+            owner_id = access.owner_id
+
+        # 3. Перевірка навчальної дисципліни
         if subject_id is not None:
+
+            # Для спільного доступу дисципліна
+            # повинна належати дозволеному плану
+            if owner_id != user_id:
+
+                assigned = (
+                    plan_subjects_repository.plan_subject_exists(
+                        connection=connection,
+                        user_id=owner_id,
+                        plan_id=effective_plan_id,
+                        subject_id=subject_id
+                    )
+                )
+
+                if not assigned:
+                    raise NotFoundError(
+                        "Subject not found"
+                    )
 
             require_resource(
                 subjects_repository.get_subject(
                     connection=connection,
-                    user_id=user_id,
+                    user_id=owner_id,
                     subject_id=subject_id
                 ),
                 "Subject not found"
             )
 
-        if module_id is not None:
-
-            require_resource(
-                modules_repository.get_module(
-                    connection=connection,
-                    user_id=user_id,
-                    module_id=module_id
-                ),
-                "Study module not found"
-            )
-
+        # 4. Отримання лише дозволених завдань
         items, total = repository.list_tasks(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             limit=pagination.limit,
             offset=pagination.offset,
-            plan_id=plan_id,
+            plan_id=effective_plan_id,
             subject_id=subject_id,
             module_id=module_id,
             task_type=task_type,
@@ -302,16 +367,66 @@ def list_tasks(
 # 4. ОТРИМАННЯ ОКРЕМОГО ЗАВДАННЯ
 # ==========================================================
 
+
 def get_task(
     user_id: UUID,
-    task_id: UUID
+    task_id: UUID,
+    token: str | None = None
 ) -> TaskResponse:
 
     with get_connection() as connection:
 
+        # Узгоджений знімок даних
+        with connection.cursor() as cursor:
+
+            cursor.execute("""
+                SET TRANSACTION
+                ISOLATION LEVEL REPEATABLE READ,
+                READ ONLY
+            """)
+
+        # 1. Отримання фактичного контексту завдання
+        context = repository.get_task_context(
+            connection=connection,
+            task_id=task_id
+        )
+
+        if context is None:
+            raise NotFoundError(
+                "Study task not found"
+            )
+
+        owner_id = context["user_id"]
+        plan_id = context["plan_id"]
+
+        # 2. Перевірка спільного доступу
+        if user_id != owner_id:
+
+            # Особисте завдання без навчального плану
+            # не доступне сторонньому користувачу
+            if plan_id is None:
+                raise NotFoundError(
+                    "Study task not found"
+                )
+
+            access = require_plan_view(
+                connection=connection,
+                user_id=user_id,
+                plan_id=plan_id,
+                token=token
+            )
+
+            # Власник завдання повинен відповідати
+            # фактичному власнику навчального плану
+            if access.owner_id != owner_id:
+                raise NotFoundError(
+                    "Study task not found"
+                )
+
+        # 3. Отримання дозволеного завдання
         result = repository.get_task(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             task_id=task_id
         )
 
@@ -429,6 +544,12 @@ def update_task(
                 result
             )
 
+            # Збереження події оновлення завдання
+            enqueue_task_updated(
+                connection=connection,
+                task=response
+            )
+
     except ForeignKeyViolation:
 
         raise ConflictError(
@@ -442,6 +563,7 @@ def update_task(
 # ==========================================================
 # 6. БЕЗПЕЧНЕ ВИДАЛЕННЯ НАВЧАЛЬНОГО ЗАВДАННЯ
 # ==========================================================
+
 
 def delete_task(
     user_id: UUID,
@@ -463,19 +585,21 @@ def delete_task(
                 "Study task not found"
             )
 
-            # Видалення залежних записів перед завданням
+            # Видалення залежних навчальних сесій
             repository.delete_task_sessions(
                 connection=connection,
                 user_id=user_id,
                 task_id=task_id
             )
+
+            # Видалення залежних важливих подій
             repository.delete_task_events(
                 connection=connection,
                 user_id=user_id,
                 task_id=task_id
             )
 
-            # Видалення самого завдання
+            # Видалення навчального завдання
             deleted = repository.delete_task(
                 connection=connection,
                 user_id=user_id,
@@ -487,6 +611,13 @@ def delete_task(
                 raise NotFoundError(
                     "Study task not found"
                 )
+
+            # Збереження інтеграційної події
+            enqueue_task_deleted(
+                connection=connection,
+                user_id=user_id,
+                task_id=task_id
+            )
 
     except ForeignKeyViolation:
 

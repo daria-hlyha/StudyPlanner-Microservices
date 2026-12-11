@@ -33,6 +33,9 @@ TEST_DB_SCHEMA = "study_plan"
 
 TRUNCATE_QUERY = """
     TRUNCATE TABLE
+        study_plan.event_outbox,
+        study_plan.processed_events,
+        study_plan.duration_settings,
         study_plan.important_events,
         study_plan.study_sessions,
         study_plan.scheduled_classes,
@@ -152,3 +155,29 @@ def clean_database(test_settings):
 
         # Видалення тестових записів після завершення
         clear_database()
+
+
+# ==========================================================
+# 7. ІМІТАЦІЯ ЗОВНІШНЬОГО ACL SERVICE
+# ==========================================================
+
+@pytest.fixture(autouse=True)
+def mock_acl_service(monkeypatch, test_settings):
+    """
+    Імітація відповіді Auth Service для інтеграційних
+    тестів Study Plan Service.
+
+    За замовчуванням користувачі не мають
+    дозволів на чужі навчальні плани.
+    """
+
+    from unittest.mock import Mock
+
+    mock_shared_access = Mock(return_value=[])
+
+    monkeypatch.setattr(
+        "services.plan_access.list_shared_plan_access",
+        mock_shared_access
+    )
+
+    return mock_shared_access

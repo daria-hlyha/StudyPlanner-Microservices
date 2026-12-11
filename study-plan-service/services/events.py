@@ -45,6 +45,11 @@ from services.common import (
     to_utc
 )
 
+from services.plan_access import (
+    resolve_read_context,
+    require_resource_view
+)
+
 
 CONTEXT_FIELDS = (
     "subject_id",
@@ -340,6 +345,7 @@ def create_event(
 # 4. ОТРИМАННЯ СПИСКУ ВАЖЛИВИХ ПОДІЙ
 # ==========================================================
 
+
 def list_events(
     user_id: UUID,
     pagination: PaginationParams,
@@ -352,7 +358,8 @@ def list_events(
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     search: str | None = None,
-    timezone_name: str = "Europe/Kyiv"
+    timezone_name: str = "Europe/Kyiv",
+    token: str | None = None
 ) -> EventListResponse:
 
     if date_from is not None:
@@ -378,58 +385,85 @@ def list_events(
                 READ ONLY
             """)
 
-        # Перевірка власності ресурсів-фільтрів
-        filters = (
-            (
-                plan_id,
-                plans_repository.get_plan,
-                "plan_id",
-                "Study plan not found"
-            ),
-            (
-                subject_id,
-                subjects_repository.get_subject,
-                "subject_id",
-                "Subject not found"
-            ),
-            (
-                task_id,
-                tasks_repository.get_task,
-                "task_id",
-                "Study task not found"
-            ),
-            (
-                class_id,
-                classes_repository.get_class,
-                "class_id",
-                "Scheduled class not found"
-            ),
-            (
-                module_id,
-                modules_repository.get_module,
-                "module_id",
-                "Study module not found"
-            )
-        )
-
-        for resource_id, operation, field, message in filters:
-
-            if resource_id is not None:
-
-                resource = operation(
-                    connection=connection,
-                    user_id=user_id,
-                    **{field: resource_id}
-                )
-
-                require_resource(resource, message)
-
-        items, total = repository.list_events(
+        # 1. Визначення дозволеного контексту
+        owner_id, effective_plan_id = resolve_read_context(
             connection=connection,
             user_id=user_id,
+            plan_id=plan_id,
+            task_id=task_id,
+            module_id=module_id,
+            token=token
+        )
+
+        # 2. Перевірка навчальної дисципліни
+        if subject_id is not None:
+
+            if owner_id != user_id:
+
+                assigned = (
+                    plan_subjects_repository.plan_subject_exists(
+                        connection=connection,
+                        user_id=owner_id,
+                        plan_id=effective_plan_id,
+                        subject_id=subject_id
+                    )
+                )
+
+                if not assigned:
+
+                    raise NotFoundError(
+                        "Subject not found"
+                    )
+
+            require_resource(
+                subjects_repository.get_subject(
+                    connection=connection,
+                    user_id=owner_id,
+                    subject_id=subject_id
+                ),
+                "Subject not found"
+            )
+
+        # 3. Перевірка навчального заняття
+        if class_id is not None:
+
+            scheduled_class = classes_repository.get_class(
+                connection=connection,
+                user_id=owner_id,
+                class_id=class_id
+            )
+
+            scheduled_class = require_resource(
+                scheduled_class,
+                "Scheduled class not found"
+            )
+
+            # Заняття повинно належати дисципліні
+            # дозволеного спільного плану
+            if owner_id != user_id:
+
+                assigned = (
+                    plan_subjects_repository.plan_subject_exists(
+                        connection=connection,
+                        user_id=owner_id,
+                        plan_id=effective_plan_id,
+                        subject_id=scheduled_class["subject_id"]
+                    )
+                )
+
+                if not assigned:
+
+                    raise NotFoundError(
+                        "Scheduled class not found"
+                    )
+
+        # 4. Отримання дозволених важливих подій
+        items, total = repository.list_events(
+            connection=connection,
+            user_id=owner_id,
             limit=pagination.limit,
             offset=pagination.offset,
-            plan_id=plan_id,
+            plan_id=effective_plan_id,
             subject_id=subject_id,
             task_id=task_id,
             class_id=class_id,
@@ -455,16 +489,42 @@ def list_events(
 # 5. ОТРИМАННЯ ОКРЕМОЇ ВАЖЛИВОЇ ПОДІЇ
 # ==========================================================
 
+
 def get_event(
     user_id: UUID,
-    event_id: UUID
+    event_id: UUID,
+    token: str | None = None
 ) -> EventResponse:
 
     with get_connection() as connection:
 
-        result = repository.get_event(
+        with connection.cursor() as cursor:
+
+            cursor.execute("""
+                SET TRANSACTION
+                ISOLATION LEVEL REPEATABLE READ,
+                READ ONLY
+            """)
+
+        # 1. Визначення фактичного контексту події
+        context = repository.get_event_context(
+            connection=connection,
+            event_id=event_id
+        )
+
+        # 2. Перевірка права перегляду
+        owner_id = require_resource_view(
             connection=connection,
             user_id=user_id,
+            context=context,
+            not_found_message="Important event not found",
+            token=token
+        )
+
+        # 3. Отримання дозволеної події
+        result = repository.get_event(
+            connection=connection,
+            user_id=owner_id,
             event_id=event_id
         )
 
@@ -473,10 +533,11 @@ def get_event(
             "Important event not found"
         )
 
-        response = EventResponse.model_validate(result)
+        response = EventResponse.model_validate(
+            result
+        )
 
     return response
-
 
 # ==========================================================
 # 6. ЧАСТКОВЕ ОНОВЛЕННЯ ВАЖЛИВОЇ ПОДІЇ

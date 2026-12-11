@@ -34,6 +34,12 @@ from services.common import (
     write_transaction
 )
 
+from services.integration_events import (
+    enqueue_task_deleted,
+    enqueue_module_deleted
+)
+
+
 
 # ==========================================================
 # 1. СТВОРЕННЯ ДИСЦИПЛІНИ
@@ -175,16 +181,33 @@ def update_subject(
 # 5. ВИДАЛЕННЯ ДИСЦИПЛІНИ
 # ==========================================================
 
+
 def delete_subject(
     user_id: UUID,
     subject_id: UUID
 ) -> None:
+
     """Видалення дисципліни з урахуванням зв'язків БД."""
 
     try:
 
         with write_transaction(user_id) as connection:
 
+            # Отримання завдань до їх видалення
+            task_ids = repository.get_subject_task_ids(
+                connection=connection,
+                user_id=user_id,
+                subject_id=subject_id
+            )
+
+            # Отримання модулів до їх видалення
+            modules = repository.get_subject_modules(
+                connection=connection,
+                user_id=user_id,
+                subject_id=subject_id
+            )
+
+            # Видалення дисципліни та залежних ресурсів
             deleted = repository.delete_subject(
                 connection=connection,
                 user_id=user_id,
@@ -195,6 +218,25 @@ def delete_subject(
 
                 raise NotFoundError(
                     "Subject not found"
+                )
+
+            # Збереження подій видалення завдань
+            for task_id in task_ids:
+
+                enqueue_task_deleted(
+                    connection=connection,
+                    user_id=user_id,
+                    task_id=task_id
+                )
+
+            # Збереження подій видалення модулів
+            for module in modules:
+
+                enqueue_module_deleted(
+                    connection=connection,
+                    user_id=user_id,
+                    plan_id=module["plan_id"],
+                    module_id=module["id"]
                 )
 
     except ForeignKeyViolation:

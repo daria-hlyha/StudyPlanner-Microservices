@@ -33,6 +33,7 @@ PROTECTED_OPERATIONS = [
 
     # Навчальні плани
     ("GET", "/plans"),
+    ("GET", "/plans/shared"),
     ("POST", "/plans"),
     ("GET", "/plans/{plan_id}"),
     ("PATCH", "/plans/{plan_id}"),
@@ -171,9 +172,8 @@ def test_domain_operation_inventory(test_app):
         ("GET", "/dictionaries/{category}")
     })
 
-    assert len(PROTECTED_OPERATIONS) == 46
-    assert len(expected_operations) == 48
-
+    assert len(PROTECTED_OPERATIONS) == 47
+    assert len(expected_operations) == 49
     assert actual_operations == expected_operations
 
 

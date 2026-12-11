@@ -14,6 +14,7 @@ from fastapi import (
 
 from dependencies import (
     CurrentUserId,
+    CurrentAuthenticatedUser,
     Pagination
 )
 
@@ -61,16 +62,19 @@ router = APIRouter(
     response_model=PlanSubjectListResponse,
     summary="Отримання дисциплін навчального плану"
 )
+
+
 def read_plan_subjects(
     plan_id: UUID,
-    user_id: CurrentUserId,
+    current_user: CurrentAuthenticatedUser,
     pagination: Pagination
 ):
 
     return service.list_plan_subjects(
-        user_id=user_id,
+        user_id=current_user.user_id,
         plan_id=plan_id,
-        pagination=pagination
+        pagination=pagination,
+        token=current_user.token
     )
 
 

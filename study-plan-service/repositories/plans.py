@@ -186,6 +186,40 @@ def get_plan(
         return cursor.fetchone()
 
 
+
+# ==========================================================
+# 4.1. ОТРИМАННЯ ВЛАСНИКА НАВЧАЛЬНОГО ПЛАНУ
+# ==========================================================
+
+def get_plan_owner_id(
+    connection: Connection,
+    plan_id: UUID
+) -> UUID | None:
+    """Отримання фактичного власника навчального плану."""
+
+    query = """
+        SELECT user_id
+        FROM study_plan.study_plans
+        WHERE id = %s
+    """
+
+    with connection.cursor(
+        row_factory=dict_row
+    ) as cursor:
+
+        cursor.execute(
+            query,
+            (plan_id,)
+        )
+
+        result = cursor.fetchone()
+
+        if result is None:
+            return None
+
+        return result["user_id"]
+
+
 # ==========================================================
 # 5. ЧАСТКОВЕ ОНОВЛЕННЯ ПЛАНУ
 # ==========================================================
