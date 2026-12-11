@@ -19,7 +19,10 @@ from schemas.plans import (
     PlanUpdate,
     PlanResponse,
     PlanListResponse,
-    PlanStructureResponse
+    PlanStructureResponse,
+    SharedPlanPermissions,
+    SharedPlanResponse,
+    SharedPlanListResponse
 )
 
 from services.common import (
@@ -28,6 +31,15 @@ from services.common import (
     validate_date_range,
     write_transaction
 )
+
+
+from acl_client import (
+    list_shared_plan_access,
+    check_resource_access
+)
+
+
+from services.plan_access import require_plan_view
 
 from psycopg.errors import ForeignKeyViolation
 
@@ -109,16 +121,27 @@ def list_plans(
 # 3. ОТРИМАННЯ ОКРЕМОГО ПЛАНУ
 # ==========================================================
 
+
 def get_plan(
     user_id: UUID,
-    plan_id: UUID
+    plan_id: UUID,
+    token: str | None = None
 ) -> PlanResponse:
 
     with get_connection() as connection:
 
-        plan = repository.get_plan(
+        # Перевірка права перегляду навчального плану
+        access = require_plan_view(
             connection=connection,
             user_id=user_id,
+            plan_id=plan_id,
+            token=token
+        )
+
+        # Отримання плану за фактичним власником
+        plan = repository.get_plan(
+            connection=connection,
+            user_id=access.owner_id,
             plan_id=plan_id
         )
 
@@ -130,7 +153,6 @@ def get_plan(
         result = PlanResponse.model_validate(plan)
 
     return result
-
 
 # ==========================================================
 # 4. ЧАСТКОВЕ ОНОВЛЕННЯ ПЛАНУ
@@ -261,7 +283,8 @@ def delete_plan(
 
 def get_plan_structure(
     user_id: UUID,
-    plan_id: UUID
+    plan_id: UUID,
+    token: str | None = None
 ) -> PlanStructureResponse:
     """Отримання навчального плану та його пов'язаних ресурсів."""
 
@@ -277,10 +300,21 @@ def get_plan_structure(
                 READ ONLY
             """)
 
-        # 1. Отримання та перевірка навчального плану
-        plan = repository.get_plan(
+        # 1. Перевірка права перегляду навчального плану
+        access = require_plan_view(
             connection=connection,
             user_id=user_id,
+            plan_id=plan_id,
+            token=token
+        )
+
+        # Фактичний власник навчального плану
+        owner_id = access.owner_id
+
+        # 2. Отримання навчального плану
+        plan = repository.get_plan(
+            connection=connection,
+            user_id=owner_id,
             plan_id=plan_id
         )
 
@@ -289,42 +323,42 @@ def get_plan_structure(
             "Study plan not found"
         )
 
-        # 2. Отримання пов'язаних дисциплін
+        # 3. Отримання пов'язаних дисциплін
         subjects = repository.get_plan_subjects(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             plan_id=plan_id
         )
 
-        # 3. Отримання навчальних модулів
+        # 4. Отримання навчальних модулів
         modules = repository.get_plan_modules(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             plan_id=plan_id
         )
 
-        # 4. Отримання навчальних завдань
+        # 5. Отримання навчальних завдань
         tasks = repository.get_plan_tasks(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             plan_id=plan_id
         )
 
-        # 5. Отримання навчальних сесій
+        # 6. Отримання навчальних сесій
         sessions = repository.get_plan_sessions(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             plan_id=plan_id
         )
 
-        # 6. Отримання важливих подій
+        # 7. Отримання важливих подій
         events = repository.get_plan_events(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             plan_id=plan_id
         )
 
-        # 7. Формування структурованої відповіді
+        # 8. Формування структурованої відповіді
         result = PlanStructureResponse(
             plan=plan,
             subjects=subjects,
@@ -335,3 +369,151 @@ def get_plan_structure(
         )
 
     return result
+
+
+# ==========================================================
+# 7. ОТРИМАННЯ СПІЛЬНИХ НАВЧАЛЬНИХ ПЛАНІВ
+# ==========================================================
+
+def list_shared_plans(
+    user_id: UUID,
+    token: str,
+    pagination: PaginationParams,
+    search: str | None = None,
+    plan_type: str | None = None
+) -> SharedPlanListResponse:
+    """Отримання навчальних планів зі спільним доступом."""
+
+    # 1. Отримання списку дозволів від Auth Service
+
+    shared_access = list_shared_plan_access(
+        token=token,
+        user_id=user_id
+    )
+
+    items = []
+
+    with get_connection() as connection:
+
+        # 2. Узгоджений знімок даних PostgreSQL
+
+        with connection.cursor() as cursor:
+
+            cursor.execute("""
+                SET TRANSACTION
+                ISOLATION LEVEL REPEATABLE READ,
+                READ ONLY
+            """)
+
+        # 3. Перевірка кожного отриманого дозволу
+
+        for grant in shared_access:
+
+            plan_id = grant.resource_id
+
+            # Отримання фактичного власника плану
+
+            owner_id = repository.get_plan_owner_id(
+                connection=connection,
+                plan_id=plan_id
+            )
+
+            # Пропускаємо видалені або неіснуючі плани
+
+            if owner_id is None:
+                continue
+
+            # Власний план не належить до спільних
+
+            if owner_id == user_id:
+                continue
+
+            # Перевірка відповідності фактичного власника
+            # власнику, зазначеному в дозволі ACL
+
+            if owner_id != grant.owner_id:
+                continue
+
+            # 4. Перевірка актуальних прав доступу
+
+            permissions = check_resource_access(
+                resource_id=plan_id,
+                user_id=user_id,
+                owner_id=owner_id
+            )
+
+            if not permissions.can_view:
+                continue
+
+            if permissions.role != grant.role:
+                continue
+
+            # 5. Отримання даних навчального плану
+
+            plan = repository.get_plan(
+                connection=connection,
+                user_id=owner_id,
+                plan_id=plan_id
+            )
+
+            if plan is None:
+                continue
+
+            # 6. Фільтрація за назвою
+
+            if search is not None:
+
+                if search.casefold() not in plan["title"].casefold():
+                    continue
+
+            # 7. Фільтрація за типом плану
+
+            if plan_type is not None:
+
+                if plan["plan_type"] != plan_type:
+                    continue
+
+            # 8. Формування відповіді
+
+            plan_data = PlanResponse.model_validate(
+                plan
+            )
+
+            item = SharedPlanResponse(
+                **plan_data.model_dump(),
+
+                access_id=grant.access_id,
+
+                permissions=SharedPlanPermissions(
+                    role=permissions.role,
+                    can_view=True,
+                    can_comment=permissions.can_comment,
+                    can_edit=False
+                )
+            )
+
+            items.append(item)
+
+    # 9. Сортування навчальних планів
+
+    items.sort(
+        key=lambda item: (
+            item.created_at,
+            str(item.id)
+        ),
+        reverse=True
+    )
+
+    # 10. Пагінація після перевірки доступу
+
+    total = len(items)
+
+    start = pagination.offset
+    end = start + pagination.limit
+
+    return SharedPlanListResponse(
+        items=items[start:end],
+        total=total,
+        limit=pagination.limit,
+        offset=pagination.offset
+    )

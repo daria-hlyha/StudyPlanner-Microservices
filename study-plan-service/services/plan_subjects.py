@@ -33,15 +33,18 @@ from services.common import (
     write_transaction
 )
 
+from services.plan_access import require_plan_view
 
 # ==========================================================
 # 1. ОТРИМАННЯ ДИСЦИПЛІН НАВЧАЛЬНОГО ПЛАНУ
 # ==========================================================
 
+
 def list_plan_subjects(
     user_id: UUID,
     plan_id: UUID,
-    pagination: PaginationParams
+    pagination: PaginationParams,
+    token: str | None = None
 ) -> PlanSubjectListResponse:
 
     with get_connection() as connection:
@@ -55,22 +58,18 @@ def list_plan_subjects(
                 READ ONLY
             """)
 
-        # Перевірка існування та власника плану
-        plan = plans_repository.get_plan(
+        # Перевірка права перегляду навчального плану
+        access = require_plan_view(
             connection=connection,
             user_id=user_id,
-            plan_id=plan_id
+            plan_id=plan_id,
+            token=token
         )
 
-        require_resource(
-            plan,
-            "Study plan not found"
-        )
-
-        # Отримання пов'язаних дисциплін
+        # Отримання дисциплін дозволеного плану
         items, total = repository.list_plan_subjects(
             connection=connection,
-            user_id=user_id,
+            user_id=access.owner_id,
             plan_id=plan_id,
             limit=pagination.limit,
             offset=pagination.offset

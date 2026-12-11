@@ -1,4 +1,3 @@
-
 """
 Автоматизовані тести навчальних планів Study Plan Service.
 
@@ -361,6 +360,7 @@ def test_service_list_plans(
     assert "READ ONLY" in query
 
 
+
 @pytest.mark.parametrize(
     "operation",
     ["get_plan", "get_plan_structure"]
@@ -377,9 +377,18 @@ def test_service_plan_not_found(
         ),
 
         patch(
+            "services.plan_access.repository.get_plan_owner_id",
+            return_value=None
+        ),
+
+        patch(
+            "services.plan_access.check_resource_access"
+        ) as acl_check,
+
+        patch(
             "services.plans.repository.get_plan",
             return_value=None
-        )
+        ) as get_plan
     ):
 
         with pytest.raises(NotFoundError):
@@ -388,6 +397,9 @@ def test_service_plan_not_found(
                 USER_ID,
                 PLAN_ID
             )
+
+        acl_check.assert_not_called()
+        get_plan.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -615,6 +627,11 @@ def test_service_plan_structure(
         ),
 
         patch(
+            "services.plan_access.repository.get_plan_owner_id",
+            return_value=USER_ID
+        ),
+
+        patch(
             "services.plans.repository"
         ) as repository
     ):
@@ -755,6 +772,9 @@ def test_api_success(
     operation.assert_called_once()
 
     assert operation.call_args.kwargs["user_id"] == USER_ID
+
+    if target in ("get_plan", "get_plan_structure"):
+        assert operation.call_args.kwargs["token"] == "test-token"
 
     if path != "/plans":
 

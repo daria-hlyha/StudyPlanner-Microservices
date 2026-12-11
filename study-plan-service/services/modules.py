@@ -42,6 +42,7 @@ from services.common import (
     write_transaction
 )
 
+from services.plan_access import require_plan_view
 
 MAX_POSITION = 32767
 
@@ -181,12 +182,14 @@ def create_module(
 # 3. ОТРИМАННЯ СПИСКУ МОДУЛІВ
 # ==========================================================
 
+
 def list_modules(
     user_id: UUID,
     pagination: PaginationParams,
     plan_id: UUID | None = None,
     subject_id: UUID | None = None,
-    search: str | None = None
+    search: str | None = None,
+    token: str | None = None
 ) -> ModuleListResponse:
 
     with get_connection() as connection:
@@ -199,25 +202,45 @@ def list_modules(
                 READ ONLY
             """)
 
-        # Перевірка власності переданих фільтрів
+        # За замовчуванням отримуємо лише власні модулі
+        owner_id = user_id
+
+        # Перевірка доступу до конкретного плану
         if plan_id is not None:
 
-            plan = plans_repository.get_plan(
+            access = require_plan_view(
                 connection=connection,
                 user_id=user_id,
-                plan_id=plan_id
+                plan_id=plan_id,
+                token=token
             )
 
-            require_resource(
-                plan,
-                "Study plan not found"
-            )
+            owner_id = access.owner_id
 
+        # Перевірка дисципліни
         if subject_id is not None:
+
+            # Для спільного плану дисципліна повинна
+            # належати саме цьому плану
+            if owner_id != user_id:
+
+                assigned = (
+                    plan_subjects_repository.plan_subject_exists(
+                        connection=connection,
+                        user_id=owner_id,
+                        plan_id=plan_id,
+                        subject_id=subject_id
+                    )
+                )
+
+                if not assigned:
+                    raise NotFoundError(
+                        "Subject not found"
+                    )
 
             subject = subjects_repository.get_subject(
                 connection=connection,
-                user_id=user_id,
+                user_id=owner_id,
                 subject_id=subject_id
             )
 
@@ -226,9 +249,10 @@ def list_modules(
                 "Subject not found"
             )
 
+        # Отримання лише дозволених модулів
         items, total = repository.list_modules(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             limit=pagination.limit,
             offset=pagination.offset,
             plan_id=plan_id,
@@ -250,16 +274,47 @@ def list_modules(
 # 4. ОТРИМАННЯ ОКРЕМОГО МОДУЛЯ
 # ==========================================================
 
+
 def get_module(
     user_id: UUID,
-    module_id: UUID
+    module_id: UUID,
+    token: str | None = None
 ) -> ModuleResponse:
 
     with get_connection() as connection:
 
-        result = repository.get_module(
+        # Узгоджений знімок даних
+        with connection.cursor() as cursor:
+
+            cursor.execute("""
+                SET TRANSACTION
+                ISOLATION LEVEL REPEATABLE READ,
+                READ ONLY
+            """)
+
+        # 1. Визначення фактичного навчального плану
+        plan_id = repository.get_module_plan_id(
+            connection=connection,
+            module_id=module_id
+        )
+
+        if plan_id is None:
+            raise NotFoundError(
+                "Study module not found"
+            )
+
+        # 2. Перевірка права перегляду плану
+        access = require_plan_view(
             connection=connection,
             user_id=user_id,
+            plan_id=plan_id,
+            token=token
+        )
+
+        # 3. Отримання модуля за фактичним власником
+        result = repository.get_module(
+            connection=connection,
+            user_id=access.owner_id,
             module_id=module_id
         )
 

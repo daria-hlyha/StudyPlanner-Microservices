@@ -13,8 +13,11 @@ from fastapi import (
     status
 )
 
-from dependencies import CurrentUserId, Pagination
-
+from dependencies import (
+    CurrentUserId,
+    CurrentAuthenticatedUser,
+    Pagination
+)
 from schemas.common import ErrorResponse, AwareDateTime
 
 from schemas.sessions import (
@@ -98,8 +101,9 @@ def create_session(
         }
     }
 )
+
 def read_sessions(
-    user_id: CurrentUserId,
+    current_user: CurrentAuthenticatedUser,
     pagination: Pagination,
 
     plan_id: UUID | None = None,
@@ -133,7 +137,7 @@ def read_sessions(
 ):
 
     return service.list_sessions(
-        user_id=user_id,
+        user_id=current_user.user_id,
         pagination=pagination,
         plan_id=plan_id,
         subject_id=subject_id,
@@ -142,7 +146,8 @@ def read_sessions(
         session_type=session_type,
         date_from=date_from,
         date_to=date_to,
-        search=search
+        search=search,
+        token=current_user.token
     )
 
 
@@ -157,12 +162,13 @@ def read_sessions(
 )
 def read_session(
     session_id: UUID,
-    user_id: CurrentUserId
+    current_user: CurrentAuthenticatedUser
 ):
 
     return service.get_session(
-        user_id=user_id,
-        session_id=session_id
+        user_id=current_user.user_id,
+        session_id=session_id,
+        token=current_user.token
     )
 
 

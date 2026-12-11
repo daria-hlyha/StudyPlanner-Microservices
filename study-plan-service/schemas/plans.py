@@ -7,7 +7,7 @@ Pydantic-схеми навчальних планів Study Plan Service.
 """
 
 from datetime import date, datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import AfterValidator, model_validator
@@ -251,3 +251,50 @@ class PlanStructureResponse(ResponseSchema):
     sessions: list[PlanSessionItem]
 
     events: list[PlanEventItem]
+
+
+
+# ==========================================================
+# 8. ПРАВА ДОСТУПУ ДО СПІЛЬНОГО НАВЧАЛЬНОГО ПЛАНУ
+# ==========================================================
+
+class SharedPlanPermissions(ResponseSchema):
+    """Права користувача до спільного навчального плану."""
+
+    role: Literal["viewer", "commenter"]
+
+    can_view: Literal[True] = True
+
+    can_comment: bool
+
+    can_edit: Literal[False] = False
+
+    @model_validator(mode="after")
+    def validate_permissions(self) -> Self:
+        """Перевірка відповідності прав ролі користувача."""
+
+        if self.can_comment != (self.role == "commenter"):
+            raise ValueError(
+                "Permissions do not match the access role"
+            )
+
+        return self
+
+
+# ==========================================================
+# 9. СПІЛЬНИЙ НАВЧАЛЬНИЙ ПЛАН
+# ==========================================================
+
+class SharedPlanResponse(PlanResponse):
+    """Навчальний план, до якого надано спільний доступ."""
+
+    access_id: UUID
+
+    permissions: SharedPlanPermissions
+
+
+# ==========================================================
+# 10. СПИСОК СПІЛЬНИХ НАВЧАЛЬНИХ ПЛАНІВ
+# ==========================================================
+
+SharedPlanListResponse = PaginatedResponse[SharedPlanResponse]
