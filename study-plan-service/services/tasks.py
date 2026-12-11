@@ -43,6 +43,19 @@ from services.common import (
 
 from services.plan_access import require_plan_view
 
+from services.integration_events import (
+    enqueue_task_created,
+    enqueue_task_updated,
+    enqueue_task_deleted
+)
+
+
+
+
+
+
+
+
 
 CONTEXT_FIELDS = (
     "subject_id",
@@ -185,6 +198,7 @@ def validate_task_context(
 # 2. СТВОРЕННЯ НАВЧАЛЬНОГО ЗАВДАННЯ
 # ==========================================================
 
+
 def create_task(
     user_id: UUID,
     data: TaskCreate
@@ -208,6 +222,13 @@ def create_task(
 
             response = TaskResponse.model_validate(
                 result
+            )
+
+            # Збереження інтеграційної події
+            # у тій самій транзакції
+            enqueue_task_created(
+                connection=connection,
+                task=response
             )
 
     except ForeignKeyViolation:
@@ -523,6 +544,12 @@ def update_task(
                 result
             )
 
+            # Збереження події оновлення завдання
+            enqueue_task_updated(
+                connection=connection,
+                task=response
+            )
+
     except ForeignKeyViolation:
 
         raise ConflictError(
@@ -536,6 +563,7 @@ def update_task(
 # ==========================================================
 # 6. БЕЗПЕЧНЕ ВИДАЛЕННЯ НАВЧАЛЬНОГО ЗАВДАННЯ
 # ==========================================================
+
 
 def delete_task(
     user_id: UUID,
@@ -557,19 +585,21 @@ def delete_task(
                 "Study task not found"
             )
 
-            # Видалення залежних записів перед завданням
+            # Видалення залежних навчальних сесій
             repository.delete_task_sessions(
                 connection=connection,
                 user_id=user_id,
                 task_id=task_id
             )
+
+            # Видалення залежних важливих подій
             repository.delete_task_events(
                 connection=connection,
                 user_id=user_id,
                 task_id=task_id
             )
 
-            # Видалення самого завдання
+            # Видалення навчального завдання
             deleted = repository.delete_task(
                 connection=connection,
                 user_id=user_id,
@@ -581,6 +611,13 @@ def delete_task(
                 raise NotFoundError(
                     "Study task not found"
                 )
+
+            # Збереження інтеграційної події
+            enqueue_task_deleted(
+                connection=connection,
+                user_id=user_id,
+                task_id=task_id
+            )
 
     except ForeignKeyViolation:
 

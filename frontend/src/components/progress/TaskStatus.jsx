@@ -94,7 +94,7 @@ export default function TaskStatus({ taskId, taskTitle }) {
           className={`progress-status-select progress-status-${tracked.status}`}
           value={tracked.status}
           onChange={handleChange}
-          disabled={saving}
+          disabled={saving || progress.syncing}
           aria-label={`Статус завдання «${taskTitle}»`}
           title={error || 'Змінити статус виконання'}
         >

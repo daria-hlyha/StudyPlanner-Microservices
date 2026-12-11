@@ -40,6 +40,7 @@ from acl_client import (
 
 
 from services.plan_access import require_plan_view
+from services.integration_events import enqueue_plan_deleted
 
 from psycopg.errors import ForeignKeyViolation
 
@@ -220,17 +221,17 @@ def update_plan(
 # 5. БЕЗПЕЧНЕ ВИДАЛЕННЯ НАВЧАЛЬНОГО ПЛАНУ
 # ==========================================================
 
+
 def delete_plan(
     user_id: UUID,
     plan_id: UUID
 ) -> None:
-    """Видалення плану та його залежних навчальних ресурсів."""
 
     try:
 
         with write_transaction(user_id) as connection:
 
-            # 1. Перевірка існування та власника плану
+            # Перевірка існування та власності плану
             plan = repository.get_plan(
                 connection=connection,
                 user_id=user_id,
@@ -242,21 +243,21 @@ def delete_plan(
                 "Study plan not found"
             )
 
-            # 2. Видалення залежних сесій, подій та завдань
+            # Видалення залежних ресурсів
             repository.delete_plan_resources(
                 connection=connection,
                 user_id=user_id,
                 plan_id=plan_id
             )
 
-            # 3. Видалення модулів навчального плану
+            # Видалення навчальних модулів
             repository.delete_plan_modules(
                 connection=connection,
                 user_id=user_id,
                 plan_id=plan_id
             )
 
-            # 4. Видалення самого навчального плану
+            # Видалення навчального плану
             deleted = repository.delete_plan(
                 connection=connection,
                 user_id=user_id,
@@ -268,6 +269,13 @@ def delete_plan(
                 raise NotFoundError(
                     "Study plan not found"
                 )
+
+            # Збереження інтеграційної події
+            enqueue_plan_deleted(
+                connection=connection,
+                user_id=user_id,
+                plan_id=plan_id
+            )
 
     except ForeignKeyViolation:
 

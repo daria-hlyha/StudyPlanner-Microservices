@@ -43,6 +43,7 @@ from services.common import (
 )
 
 from services.plan_access import require_plan_view
+from services.integration_events import enqueue_module_deleted
 
 MAX_POSITION = 32767
 
@@ -439,6 +440,7 @@ def reorder_modules(
 # 7. БЕЗПЕЧНЕ ВИДАЛЕННЯ МОДУЛЯ
 # ==========================================================
 
+
 def delete_module(
     user_id: UUID,
     module_id: UUID
@@ -463,7 +465,7 @@ def delete_module(
             plan_id = module["plan_id"]
             subject_id = module["subject_id"]
 
-            # Видалення залежних навчальних завдань та їхніх записів
+            # Видалення залежних завдань та ресурсів
             repository.delete_module_tasks(
                 connection=connection,
                 user_id=user_id,
@@ -501,6 +503,14 @@ def delete_module(
                     item["id"]
                     for item in remaining_modules
                 ]
+            )
+
+            # Збереження інтеграційної події
+            enqueue_module_deleted(
+                connection=connection,
+                user_id=user_id,
+                plan_id=plan_id,
+                module_id=module_id
             )
 
     except (ForeignKeyViolation, UniqueViolation):
