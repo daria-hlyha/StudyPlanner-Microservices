@@ -9,6 +9,7 @@ from database import get_connection
 from rabbitmq import get_rabbitmq_connection
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from consumer import EventConsumer, state as consumer_state
 from db_init import init_db
 from progress_api import router as progress_router
 
@@ -16,11 +17,15 @@ from progress_api import router as progress_router
 logging.basicConfig(level=logging.INFO)
 
 
-# Створення предметних таблиць у схемі progress під час запуску
+# Під час запуску: створення таблиць у схемі progress і запуск споживача
+# подій RabbitMQ; під час зупинки — коректне завершення споживача
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    consumer = EventConsumer()
+    consumer.start()
     yield
+    consumer.stop()
 
 
 app = FastAPI(
@@ -78,6 +83,13 @@ def check_rabbitmq():
             status_code=503,
             detail="RabbitMQ connection error"
         )
+
+
+# Стан отримання подій Study Plan Service через RabbitMQ
+@app.get("/consumer-check")
+def check_consumer():
+    return {"status": "connected" if consumer_state["connected"] else "disconnected",
+            **consumer_state}
 
 
 # Недоступність бази даних під час виконання предметних запитів -> 503

@@ -23,6 +23,7 @@ from schemas import (
     TaskUpdate,
     UserSummaryOut,
 )
+from auth_client import check_plan_access
 from security import CurrentUserId
 
 
@@ -71,6 +72,26 @@ def get_own_goal(cursor, goal_id: UUID, user_id: UUID) -> dict:
     if row is None:
         raise HTTPException(status_code=404, detail="Goal not found")
     return row
+
+
+# Чиї дані показувати для навчального плану (ПЗ № 4, спільний доступ).
+# Власник бачить свої завдання. Інший користувач бачить прогрес чужого плану,
+# лише якщо Auth Service підтверджує право перегляду (viewer / commenter).
+# Без права доступу повертаються лише власні дані (для чужого плану — порожні).
+# Змінювати статуси та цілі може тільки власник: ці маршрути фільтрують за user_id.
+def plan_reader_id(cursor, plan_id: UUID, user_id: UUID) -> UUID:
+    cursor.execute(
+        "SELECT user_id FROM progress.tasks WHERE plan_id = %s "
+        "ORDER BY (user_id = %s) DESC LIMIT 1",
+        (plan_id, user_id),
+    )
+    row = cursor.fetchone()
+    if row is None or row["user_id"] == user_id:
+        return user_id
+
+    owner_id = row["user_id"]
+    access = check_plan_access(plan_id, user_id, owner_id)
+    return owner_id if access["can_view"] else user_id
 
 
 # Підрахунок завдань користувача за статусами для плану, модуля або всіх завдань.
@@ -175,6 +196,8 @@ def create_task(task: TaskCreate, user_id: CurrentUserId):
     tags=["Завдання"],
     summary="Список власних завдань з фільтрацією",
     responses={401: PROTECTED[401]},
+    description="З параметром plan_id повертає також завдання спільного плану, "
+                "якщо Auth Service надав користувачу право перегляду.",
 )
 def list_tasks(
     user_id: CurrentUserId,
@@ -185,20 +208,21 @@ def list_tasks(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
-    conditions, params = ["user_id = %s"], [user_id]
-    for column, value in (("plan_id", plan_id), ("module_id", module_id),
-                          ("subject_id", subject_id), ("status", status_filter)):
-        if value is not None:
-            conditions.append(f"{column} = %s")
-            params.append(value)
-
-    sql = (f"SELECT {TASK_COLUMNS} FROM progress.tasks WHERE "
-           + " AND ".join(conditions)
-           + " ORDER BY created_at, task_id LIMIT %s OFFSET %s")
-    params += [limit, offset]
-
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            reader_id = plan_reader_id(cursor, plan_id, user_id) if plan_id else user_id
+
+            conditions, params = ["user_id = %s"], [reader_id]
+            for column, value in (("plan_id", plan_id), ("module_id", module_id),
+                                  ("subject_id", subject_id), ("status", status_filter)):
+                if value is not None:
+                    conditions.append(f"{column} = %s")
+                    params.append(value)
+
+            sql = (f"SELECT {TASK_COLUMNS} FROM progress.tasks WHERE "
+                   + " AND ".join(conditions)
+                   + " ORDER BY created_at, task_id LIMIT %s OFFSET %s")
+            params += [limit, offset]
             cursor.execute(sql, params)
             return [task_out(row) for row in cursor.fetchall()]
 
@@ -355,7 +379,8 @@ def task_history(task_id: UUID, user_id: CurrentUserId):
 def plan_progress(plan_id: UUID, user_id: CurrentUserId):
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
-            return count_progress(cursor, user_id, "plan", plan_id)
+            reader_id = plan_reader_id(cursor, plan_id, user_id)
+            return count_progress(cursor, reader_id, "plan", plan_id)
 
 
 @router.get(
@@ -368,16 +393,17 @@ def plan_progress(plan_id: UUID, user_id: CurrentUserId):
 def plan_modules_progress(plan_id: UUID, user_id: CurrentUserId):
     with get_connection() as connection:
         with connection.cursor(row_factory=dict_row) as cursor:
+            reader_id = plan_reader_id(cursor, plan_id, user_id)
             cursor.execute(
                 """
                 SELECT DISTINCT module_id FROM progress.tasks
                 WHERE user_id = %s AND plan_id = %s AND module_id IS NOT NULL
                 ORDER BY module_id
                 """,
-                (user_id, plan_id),
+                (reader_id, plan_id),
             )
             modules = [row["module_id"] for row in cursor.fetchall()]
-            return [count_progress(cursor, user_id, "module", m) for m in modules]
+            return [count_progress(cursor, reader_id, "module", m) for m in modules]
 
 
 @router.get(
