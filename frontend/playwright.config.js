@@ -1,6 +1,13 @@
 
 import { defineConfig } from '@playwright/test'
 
+const FRONTEND_URL =
+  process.env.TEST_FRONTEND_URL || 'http://localhost:5173'
+
+const FRONTEND_COMMAND =
+  process.env.TEST_FRONTEND_COMMAND ||
+  'npm run dev -- --port 5173 --strictPort'
+
 export default defineConfig({
   testDir: './tests',
 
@@ -20,7 +27,7 @@ export default defineConfig({
   ],
 
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: FRONTEND_URL,
     browserName: 'chromium',
     headless: true,
 
@@ -33,8 +40,8 @@ export default defineConfig({
   // Автоматичний запуск Frontend
 
   webServer: {
-    command: 'npm run dev -- --port 5173 --strictPort',
-    url: 'http://localhost:5173',
+    command: FRONTEND_COMMAND,
+    url: FRONTEND_URL,
     reuseExistingServer: true,
     timeout: 60000,
     stdout: 'pipe',
