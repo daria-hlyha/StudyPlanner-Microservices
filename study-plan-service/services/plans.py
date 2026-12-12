@@ -40,7 +40,11 @@ from acl_client import (
 
 
 from services.plan_access import require_plan_view
-from services.integration_events import enqueue_plan_deleted
+
+from services.integration_events import (
+    enqueue_module_deleted,
+    enqueue_plan_deleted
+)
 
 from psycopg.errors import ForeignKeyViolation
 
@@ -217,10 +221,10 @@ def update_plan(
     return result
 
 
+
 # ==========================================================
 # 5. БЕЗПЕЧНЕ ВИДАЛЕННЯ НАВЧАЛЬНОГО ПЛАНУ
 # ==========================================================
-
 
 def delete_plan(
     user_id: UUID,
@@ -241,6 +245,13 @@ def delete_plan(
             require_resource(
                 plan,
                 "Study plan not found"
+            )
+
+            # Отримання модулів перед видаленням плану
+            modules = repository.get_plan_modules(
+                connection=connection,
+                user_id=user_id,
+                plan_id=plan_id
             )
 
             # Видалення залежних ресурсів
@@ -270,7 +281,17 @@ def delete_plan(
                     "Study plan not found"
                 )
 
-            # Збереження інтеграційної події
+            # Збереження подій видалення модулів
+            for module in modules:
+
+                enqueue_module_deleted(
+                    connection=connection,
+                    user_id=user_id,
+                    plan_id=plan_id,
+                    module_id=module["id"]
+                )
+
+            # Збереження події видалення плану
             enqueue_plan_deleted(
                 connection=connection,
                 user_id=user_id,

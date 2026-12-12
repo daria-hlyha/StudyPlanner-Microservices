@@ -21,6 +21,8 @@ from schemas.tasks import TaskCreate, TaskUpdate
 
 from services import tasks as task_service
 
+from services import plans as plans_service
+
 from integration_events import (
     TASK_CREATED,
     TASK_UPDATED,
@@ -397,6 +399,7 @@ def test_module_deleted_transaction(
     }
 
 
+
 # ==========================================================
 # 7. ВИДАЛЕННЯ НАВЧАЛЬНОГО ПЛАНУ
 # ==========================================================
@@ -407,16 +410,30 @@ def test_plan_deleted_transaction(
     test_user_id
 ):
 
+    # Завдання, безпосередньо пов'язане з планом
     create_task(
         authenticated_client,
         plan_id=task_context["plan_id"]
     )
 
+    # Завдання, пов'язане з модулем
     create_task(
         authenticated_client,
         module_id=task_context["module_id"]
     )
 
+    # Додатковий порожній модуль
+    empty_module = post_resource(
+        authenticated_client,
+        "/modules",
+        {
+            "plan_id": task_context["plan_id"],
+            "subject_id": task_context["subject_id"],
+            "title": "Порожній навчальний модуль"
+        }
+    )
+
+    # Видалення навчального плану
     response = authenticated_client.delete(
         f"/plans/{task_context['plan_id']}"
     )
@@ -425,6 +442,19 @@ def test_plan_deleted_transaction(
 
     assert get_tasks() == []
 
+    # Перевірка видалення обох модулів
+    for module_id in (
+        task_context["module_id"],
+        empty_module["id"]
+    ):
+
+        response = authenticated_client.get(
+            f"/modules/{module_id}"
+        )
+
+        assert response.status_code == 404
+
+    # Перевірка послідовності інтеграційних подій
     events = get_outbox_events()
 
     assert [
@@ -433,15 +463,160 @@ def test_plan_deleted_transaction(
     ] == [
         TASK_CREATED,
         TASK_CREATED,
+        MODULE_DELETED,
+        MODULE_DELETED,
         PLAN_DELETED
     ]
 
+    # Перевірка подій видалення всіх модулів
+    module_events = events[2:4]
+
+    assert {
+        event["data"]["module_id"]
+        for event in module_events
+    } == {
+        task_context["module_id"],
+        empty_module["id"]
+    }
+
+    for event in module_events:
+
+        assert event["data"]["plan_id"] == (
+            task_context["plan_id"]
+        )
+
+        assert event["data"]["user_id"] == (
+            str(test_user_id)
+        )
+
+    # Подія видалення плану повинна бути останньою
     assert events[-1]["data"] == {
         "plan_id": task_context["plan_id"],
         "user_id": str(test_user_id),
         "resource_id": task_context["plan_id"],
         "resource_type": "study_plan"
     }
+
+
+# ==========================================================
+# 7.1. ВИДАЛЕННЯ ПЛАНУ БЕЗ МОДУЛІВ
+# ==========================================================
+
+def test_plan_deleted_without_modules(
+    authenticated_client,
+    test_user_id
+):
+
+    plan = post_resource(
+        authenticated_client,
+        "/plans",
+        {
+            "plan_type": "academic",
+            "title": "Навчальний план без модулів"
+        }
+    )
+
+    response = authenticated_client.delete(
+        f"/plans/{plan['id']}"
+    )
+
+    assert response.status_code == 204
+
+    events = get_outbox_events()
+
+    assert len(events) == 1
+
+    assert events[0]["event_type"] == PLAN_DELETED
+
+    assert events[0]["data"] == {
+        "plan_id": plan["id"],
+        "user_id": str(test_user_id),
+        "resource_id": plan["id"],
+        "resource_type": "study_plan"
+    }
+
+
+# ==========================================================
+# 7.2. ROLLBACK ПРИ ВИДАЛЕННІ НАВЧАЛЬНОГО ПЛАНУ
+# ==========================================================
+
+@pytest.mark.parametrize(
+    "event_function",
+    [
+        "enqueue_module_deleted",
+        "enqueue_plan_deleted"
+    ]
+)
+def test_plan_deleted_outbox_rollback(
+    authenticated_client,
+    task_context,
+    test_user_id,
+    monkeypatch,
+    event_function
+):
+
+    task = create_task(
+        authenticated_client,
+        module_id=task_context["module_id"]
+    )
+
+    # Збереження початкового стану
+    tasks_before = get_tasks()
+
+    events_before = get_outbox_events()
+
+    structure_before = authenticated_client.get(
+        f"/plans/{task_context['plan_id']}/structure"
+    )
+
+    assert structure_before.status_code == 200
+
+    # Імітація помилки після запису події в Outbox
+    original = getattr(
+        plans_service,
+        event_function
+    )
+
+    monkeypatch.setattr(
+        plans_service,
+        event_function,
+        fail_after_insert(original)
+    )
+
+    with pytest.raises(RuntimeError):
+
+        plans_service.delete_plan(
+            user_id=test_user_id,
+            plan_id=UUID(task_context["plan_id"])
+        )
+
+    # План повинен залишитися в базі даних
+    response = authenticated_client.get(
+        f"/plans/{task_context['plan_id']}/structure"
+    )
+
+    assert response.status_code == 200
+
+    assert response.json() == structure_before.json()
+
+    # Модуль повинен залишитися в базі даних
+    response = authenticated_client.get(
+        f"/modules/{task_context['module_id']}"
+    )
+
+    assert response.status_code == 200
+
+    # Завдання повинно залишитися в базі даних
+    response = authenticated_client.get(
+        f"/tasks/{task['id']}"
+    )
+
+    assert response.status_code == 200
+
+    # Видалення ресурсів та запис подій відкочено
+    assert get_tasks() == tasks_before
+
+    assert get_outbox_events() == events_before
 
 
 # ==========================================================
