@@ -1,8 +1,11 @@
 
 import { randomUUID } from 'node:crypto'
 
-const AUTH_URL = 'http://127.0.0.1:8000'
-const STUDY_PLAN_URL = 'http://127.0.0.1:8001'
+const AUTH_URL =
+  process.env.TEST_AUTH_URL || 'http://127.0.0.1:8000'
+
+export const STUDY_PLAN_URL =
+  process.env.TEST_STUDY_PLAN_URL || 'http://127.0.0.1:8001'
 
 // Перевірка відповіді сервера
 

@@ -6,6 +6,7 @@ import {
   studyRequest,
   checkResponse,
   logoutTestUser,
+  STUDY_PLAN_URL,
 } from './helpers/testUser.js'
 
 let user
@@ -371,11 +372,12 @@ test('14. Некоректна категорія скидання', async ({ re
 
 test('15. Заборона доступу без JWT', async ({ request }) => {
   const response = await request.get(
-    'http://127.0.0.1:8001/duration-settings'
+    `${STUDY_PLAN_URL}/duration-settings`
   )
 
   expect(response.status()).toBe(401)
 })
+
 
 // 16. Ізоляція персональних налаштувань
 
