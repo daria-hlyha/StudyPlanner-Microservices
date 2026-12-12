@@ -1,0 +1,157 @@
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: study-plan-service
+  namespace: studyplanner
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: study-plan-service
+
+  template:
+    metadata:
+      labels:
+        app: study-plan-service
+
+    spec:
+      containers:
+        - name: study-plan-service
+          image: studyplanner/study-plan-service:pz5
+          imagePullPolicy: Never
+
+          ports:
+            - name: http
+              containerPort: 8000
+
+          env:
+            # PostgreSQL connection
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: DB_HOST
+
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: DB_PORT
+
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: DB_NAME
+
+            - name: DB_USER
+              value: "study_plan_user"
+
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: studyplanner-secret
+                  key: STUDY_PLAN_DB_PASSWORD
+
+            # RabbitMQ connection
+            - name: RABBITMQ_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: RABBITMQ_HOST
+
+            - name: RABBITMQ_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: RABBITMQ_PORT
+
+            - name: RABBITMQ_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: RABBITMQ_USER
+
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: studyplanner-secret
+                  key: RABBITMQ_PASSWORD
+
+            - name: RABBITMQ_WORKERS_ENABLED
+              value: "true"
+
+            # JWT Authentication
+            - name: JWT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: studyplanner-secret
+                  key: JWT_SECRET_KEY
+
+            - name: JWT_ALGORITHM
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: JWT_ALGORITHM
+
+            - name: JWT_ISSUER
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: JWT_ISSUER
+
+            - name: JWT_AUDIENCE
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: JWT_AUDIENCE
+
+            - name: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+
+            # Auth Service Integration
+            - name: AUTH_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: AUTH_SERVICE_URL
+
+            - name: AUTH_SERVICE_TIMEOUT
+              valueFrom:
+                configMapKeyRef:
+                  name: studyplanner-config
+                  key: AUTH_SERVICE_TIMEOUT
+
+          # Initial startup check
+          startupProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+
+          # Database and RabbitMQ readiness check
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://localhost:8000/db-check', timeout=5); urllib.request.urlopen('http://localhost:8000/rabbitmq-check', timeout=5)"
+            periodSeconds: 10
+            timeoutSeconds: 15
+            failureThreshold: 3
+
+          # Application availability check
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
