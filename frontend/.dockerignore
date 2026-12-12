@@ -1,0 +1,16 @@
+
+node_modules
+dist
+.git
+.gitignore
+
+playwright-report
+test-results
+tests
+playwright.config.js
+
+.env
+.env.*
+*.log
+
+vite.pz4-test.config.js
