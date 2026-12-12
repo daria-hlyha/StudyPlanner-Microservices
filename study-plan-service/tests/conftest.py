@@ -1,4 +1,3 @@
-
 """
 Спільна основа автоматизованого тестування
 Study Plan Service.
@@ -145,7 +144,7 @@ def authenticated_client(
 
     try:
 
-        with TestClient(test_app) as client:
+        with TestClient(test_app, headers={"Authorization": "Bearer test-token"}) as client:
 
             yield client
 
@@ -170,7 +169,7 @@ def other_user_client(
 
     try:
 
-        with TestClient(test_app) as client:
+        with TestClient(test_app, headers={"Authorization": "Bearer test-token"}) as client:
 
             yield client
 
@@ -214,7 +213,7 @@ def client_factory(test_settings):
             )
 
             return stack.enter_context(
-                TestClient(application)
+                TestClient(application, headers={"Authorization": "Bearer test-token"} if user_id is not None else {})
             )
 
         yield create_client

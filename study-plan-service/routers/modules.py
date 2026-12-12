@@ -15,6 +15,7 @@ from fastapi import (
 
 from dependencies import (
     CurrentUserId,
+    CurrentAuthenticatedUser,
     Pagination
 )
 
@@ -97,8 +98,10 @@ def create_module(
         }
     }
 )
+
+
 def read_modules(
-    user_id: CurrentUserId,
+    current_user: CurrentAuthenticatedUser,
     pagination: Pagination,
 
     plan_id: UUID | None = None,
@@ -116,11 +119,12 @@ def read_modules(
 ):
 
     return service.list_modules(
-        user_id=user_id,
+        user_id=current_user.user_id,
         pagination=pagination,
         plan_id=plan_id,
         subject_id=subject_id,
-        search=search
+        search=search,
+        token=current_user.token
     )
 
 
@@ -175,12 +179,13 @@ def reorder_modules(
 )
 def read_module(
     module_id: UUID,
-    user_id: CurrentUserId
+    current_user: CurrentAuthenticatedUser
 ):
 
     return service.get_module(
-        user_id=user_id,
-        module_id=module_id
+        user_id=current_user.user_id,
+        module_id=module_id,
+        token=current_user.token
     )
 
 

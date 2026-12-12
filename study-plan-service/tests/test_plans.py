@@ -1,4 +1,3 @@
-
 """
 Автоматизовані тести навчальних планів Study Plan Service.
 
@@ -361,6 +360,7 @@ def test_service_list_plans(
     assert "READ ONLY" in query
 
 
+
 @pytest.mark.parametrize(
     "operation",
     ["get_plan", "get_plan_structure"]
@@ -377,9 +377,18 @@ def test_service_plan_not_found(
         ),
 
         patch(
+            "services.plan_access.repository.get_plan_owner_id",
+            return_value=None
+        ),
+
+        patch(
+            "services.plan_access.check_resource_access"
+        ) as acl_check,
+
+        patch(
             "services.plans.repository.get_plan",
             return_value=None
-        )
+        ) as get_plan
     ):
 
         with pytest.raises(NotFoundError):
@@ -388,6 +397,9 @@ def test_service_plan_not_found(
                 USER_ID,
                 PLAN_ID
             )
+
+        acl_check.assert_not_called()
+        get_plan.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -495,6 +507,7 @@ def test_service_empty_update():
 # 4. СТРУКТУРА ТА БЕЗПЕЧНЕ ВИДАЛЕННЯ
 # ==========================================================
 
+
 def test_service_delete_operation_order(
     plan_record,
     mock_connection
@@ -508,10 +521,21 @@ def test_service_delete_operation_order(
 
         patch(
             "services.plans.repository"
-        ) as repository
+        ) as repository,
+
+        patch(
+            "services.plans.enqueue_module_deleted"
+        ) as module_event,
+
+        patch(
+            "services.plans.enqueue_plan_deleted"
+        ) as plan_event
     ):
 
         repository.get_plan.return_value = plan_record
+
+        repository.get_plan_modules.return_value = []
+
         repository.delete_plan.return_value = True
 
         service.delete_plan(
@@ -519,27 +543,36 @@ def test_service_delete_operation_order(
             PLAN_ID
         )
 
-    transaction.assert_called_once_with(USER_ID)
+        transaction.assert_called_once_with(USER_ID)
 
-    operations = [
-        call[0]
-        for call in repository.method_calls
-    ]
+        operations = [
+            call[0]
+            for call in repository.method_calls
+        ]
 
-    assert operations == [
-        "get_plan",
-        "delete_plan_resources",
-        "delete_plan_modules",
-        "delete_plan"
-    ]
+        assert operations == [
+            "get_plan",
+            "get_plan_modules",
+            "delete_plan_resources",
+            "delete_plan_modules",
+            "delete_plan"
+        ]
 
-    for call in repository.method_calls:
+        for call in repository.method_calls:
 
-        assert call.kwargs == {
-            "connection": mock_connection,
-            "user_id": USER_ID,
-            "plan_id": PLAN_ID
-        }
+            assert call.kwargs == {
+                "connection": mock_connection,
+                "user_id": USER_ID,
+                "plan_id": PLAN_ID
+            }
+
+        module_event.assert_not_called()
+
+        plan_event.assert_called_once_with(
+            connection=mock_connection,
+            user_id=USER_ID,
+            plan_id=PLAN_ID
+        )
 
 
 def test_service_delete_not_found(mock_connection):
@@ -552,7 +585,15 @@ def test_service_delete_not_found(mock_connection):
 
         patch(
             "services.plans.repository"
-        ) as repository
+        ) as repository,
+
+        patch(
+            "services.plans.enqueue_module_deleted"
+        ) as module_event,
+
+        patch(
+            "services.plans.enqueue_plan_deleted"
+        ) as plan_event
     ):
 
         repository.get_plan.return_value = None
@@ -564,9 +605,13 @@ def test_service_delete_not_found(mock_connection):
                 PLAN_ID
             )
 
+        repository.get_plan_modules.assert_not_called()
         repository.delete_plan_resources.assert_not_called()
         repository.delete_plan_modules.assert_not_called()
         repository.delete_plan.assert_not_called()
+
+        module_event.assert_not_called()
+        plan_event.assert_not_called()
 
 
 def test_service_delete_conflict(
@@ -582,10 +627,20 @@ def test_service_delete_conflict(
 
         patch(
             "services.plans.repository"
-        ) as repository
+        ) as repository,
+
+        patch(
+            "services.plans.enqueue_module_deleted"
+        ) as module_event,
+
+        patch(
+            "services.plans.enqueue_plan_deleted"
+        ) as plan_event
     ):
 
         repository.get_plan.return_value = plan_record
+
+        repository.get_plan_modules.return_value = []
 
         repository.delete_plan_modules.side_effect = (
             ForeignKeyViolation("Test conflict")
@@ -600,6 +655,9 @@ def test_service_delete_conflict(
 
         repository.delete_plan.assert_not_called()
 
+        module_event.assert_not_called()
+        plan_event.assert_not_called()
+
     mock_connection.__exit__.assert_called_once()
 
 
@@ -612,6 +670,11 @@ def test_service_plan_structure(
         patch(
             "services.plans.get_connection",
             return_value=mock_connection
+        ),
+
+        patch(
+            "services.plan_access.repository.get_plan_owner_id",
+            return_value=USER_ID
         ),
 
         patch(
@@ -755,6 +818,9 @@ def test_api_success(
     operation.assert_called_once()
 
     assert operation.call_args.kwargs["user_id"] == USER_ID
+
+    if target in ("get_plan", "get_plan_structure"):
+        assert operation.call_args.kwargs["token"] == "test-token"
 
     if path != "/plans":
 

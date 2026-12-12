@@ -16,6 +16,7 @@ from fastapi import (
 
 from dependencies import (
     CurrentUserId,
+    CurrentAuthenticatedUser,
     Pagination
 )
 
@@ -27,7 +28,8 @@ from schemas.plans import (
     PlanUpdate,
     PlanResponse,
     PlanListResponse,
-    PlanStructureResponse
+    PlanStructureResponse,
+    SharedPlanListResponse
 )
 
 from services import plans as service
@@ -118,6 +120,50 @@ def read_plans(
     )
 
 
+
+# ==========================================================
+# 3.1. ОТРИМАННЯ СПІЛЬНИХ НАВЧАЛЬНИХ ПЛАНІВ
+# ==========================================================
+
+@router.get(
+    "/shared",
+    response_model=SharedPlanListResponse,
+    summary="Отримання спільних навчальних планів"
+)
+def read_shared_plans(
+    current_user: CurrentAuthenticatedUser,
+    pagination: Pagination,
+
+    search: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=255,
+            description="Пошук за назвою плану"
+        )
+    ] = None,
+
+    plan_type: Annotated[
+        PlanType | None,
+        Query(
+            description="Тип навчального плану"
+        )
+    ] = None
+
+) -> SharedPlanListResponse:
+    """Отримання планів, до яких надано спільний доступ."""
+
+    return service.list_shared_plans(
+        user_id=current_user.user_id,
+        token=current_user.token,
+        pagination=pagination,
+        search=search,
+        plan_type=plan_type
+    )
+
+
+
+
 # ==========================================================
 # 4. ОТРИМАННЯ ОКРЕМОГО ПЛАНУ
 # ==========================================================
@@ -135,12 +181,14 @@ def read_plans(
 )
 def read_plan(
     plan_id: UUID,
-    user_id: CurrentUserId
-):
+    current_user: CurrentAuthenticatedUser
+) -> PlanResponse:
+    """Отримання навчального плану за ідентифікатором."""
 
     return service.get_plan(
-        user_id=user_id,
-        plan_id=plan_id
+        user_id=current_user.user_id,
+        plan_id=plan_id,
+        token=current_user.token
     )
 
 
@@ -229,11 +277,12 @@ def delete_plan(
 )
 def read_plan_structure(
     plan_id: UUID,
-    user_id: CurrentUserId
-):
-    """Отримання плану та всіх його пов'язаних ресурсів."""
+    current_user: CurrentAuthenticatedUser
+) -> PlanStructureResponse:
+    """Отримання структури навчального плану."""
 
     return service.get_plan_structure(
-        user_id=user_id,
-        plan_id=plan_id
+        user_id=current_user.user_id,
+        plan_id=plan_id,
+        token=current_user.token
     )

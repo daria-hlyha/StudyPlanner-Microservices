@@ -117,6 +117,11 @@ def mock_service(
         ) as plans,
 
         patch(
+            "services.plan_access.repository",
+            plans
+        ),
+
+        patch(
             "services.modules.subjects_repository"
         ) as subjects,
 
@@ -134,6 +139,8 @@ def mock_service(
             "user_id": USER_ID
         }
 
+        plans.get_plan_owner_id.return_value = USER_ID
+
         subjects.get_subject.return_value = {
             "id": SUBJECT_ID,
             "user_id": USER_ID
@@ -150,6 +157,8 @@ def mock_service(
         repository.get_module.return_value = (
             module_record
         )
+
+        repository.get_module_plan_id.return_value = PLAN_ID
 
         repository.update_module.return_value = (
             module_record
@@ -1033,6 +1042,12 @@ def test_api_success(
 
     assert operation.call_args.kwargs["user_id"] == USER_ID
 
+    if target in ("list_modules", "get_module"):
+
+        assert operation.call_args.kwargs["token"] == (
+            "test-token"
+        )
+
     if path == ITEM_PATH:
 
         assert operation.call_args.kwargs["module_id"] == MODULE_ID
@@ -1102,7 +1117,11 @@ def test_api_invalid_data(
     data
 ):
 
-    kwargs = {}
+    kwargs = {
+        "headers": {
+            "Authorization": "Bearer module-test-token"
+        }
+    }
 
     if data is not None:
 

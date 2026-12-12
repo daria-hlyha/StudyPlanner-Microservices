@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 
 import {
@@ -25,14 +26,29 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx'
 
 import PlanStructure from
   '../components/study-plan/PlanStructure.jsx'
-import usePersistentState from '../hooks/usePersistentState.js'
-import SessionsTab from '../components/study-plan/SessionsTab.jsx'
-import EventsTab from '../components/study-plan/EventsTab.jsx'
-import ProgressSyncProvider from '../components/progress/ProgressSyncProvider.jsx'
-import PlanProgress from '../components/progress/PlanProgress.jsx'
+
+import usePersistentState from
+  '../hooks/usePersistentState.js'
+
+import SessionsTab from
+  '../components/study-plan/SessionsTab.jsx'
+
+import EventsTab from
+  '../components/study-plan/EventsTab.jsx'
+
+import SharedPlanView from
+  '../components/study-plan/SharedPlanView.jsx'
+
+import ProgressSyncProvider from
+  '../components/progress/ProgressSyncProvider.jsx'
+
+import PlanProgress from
+  '../components/progress/PlanProgress.jsx'
 
 
-
+// ==========================================================
+// 1. НАЛАШТУВАННЯ ВКЛАДОК
+// ==========================================================
 
 const TABS = [
   {
@@ -56,6 +72,11 @@ const TABS = [
     icon: ChartNoAxesCombined,
   },
 ]
+
+
+// ==========================================================
+// 2. ДОПОМІЖНІ ФУНКЦІЇ
+// ==========================================================
 
 function formatDate(value) {
   if (!value) {
@@ -94,6 +115,46 @@ async function loadAllSubjects(token) {
   return items
 }
 
+
+
+// Отримання прав доступу до конкретного спільного плану
+
+async function loadSharedPlanPermissions(token, planId) {
+  const limit = 100
+
+  let offset = 0
+
+  while (true) {
+
+    const response = await studyPlanApi.getSharedPlans(
+      token,
+      { limit, offset }
+    )
+
+    const sharedPlan = response.items.find(
+      (plan) => plan.id === planId
+    )
+
+    if (sharedPlan) {
+      return sharedPlan.permissions
+    }
+
+    offset += response.items.length
+
+    if (
+      response.items.length === 0 ||
+      offset >= response.total
+    ) {
+      return null
+    }
+  }
+}
+
+
+// ==========================================================
+// 3. СТОРІНКА НАВЧАЛЬНОГО ПЛАНУ
+// ==========================================================
+
 export default function PlanDetailsPage() {
   const { planId } = useParams()
   const { user } = useAuth()
@@ -107,23 +168,24 @@ export default function PlanDetailsPage() {
 
 function PlanDetailsContent() {
   const { planId } = useParams()
-const { token, user } = useAuth()
+  const { token, user } = useAuth()
 
   const [structure, setStructure] = useState(null)
   const [subjects, setSubjects] = useState([])
   const [dictionaries, setDictionaries] = useState({})
+  const [permissions, setPermissions] = useState(null)
 
-const [savedTab, setActiveTab] =
-  usePersistentState(
-    `studyplanner:${user.user_id}:${planId}:active-tab`,
-    'structure'
+  const [savedTab, setActiveTab] =
+    usePersistentState(
+      `studyplanner:${user.user_id}:${planId}:active-tab`,
+      'structure'
+    )
+
+  const activeTab = TABS.some(
+    (tab) => tab.key === savedTab
   )
-
-const activeTab = TABS.some(
-  (tab) => tab.key === savedTab
-)
-  ? savedTab
-  : 'structure'
+    ? savedTab
+    : 'structure'
 
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
@@ -140,7 +202,10 @@ const activeTab = TABS.some(
   const [removing, setRemoving] = useState(false)
   const [removeError, setRemoveError] = useState('')
 
-  // Завантаження структури плану
+
+  // ========================================================
+  // 4. ЗАВАНТАЖЕННЯ ДОЗВОЛЕНОГО НАВЧАЛЬНОГО ПЛАНУ
+  // ========================================================
 
   useEffect(() => {
     let active = true
@@ -149,13 +214,54 @@ const activeTab = TABS.some(
       try {
         const [
           planStructure,
-          allSubjects,
           allDictionaries,
         ] = await Promise.all([
           studyPlanApi.getPlanStructure(token, planId),
-          loadAllSubjects(token),
           studyPlanApi.getDictionaries(),
         ])
+
+        if (!active) {
+          return
+        }
+
+        // Визначення власника навчального плану
+        const isOwner =
+          planStructure.plan.user_id === user.user_id
+
+        // Особисті дисципліни потрібні лише власнику
+        const allSubjects = isOwner
+          ? await loadAllSubjects(token)
+          : []
+
+
+        const planPermissions = isOwner
+          ? {
+              role: 'owner',
+              can_view: true,
+              can_comment: true,
+              can_edit: true,
+            }
+          : await loadSharedPlanPermissions(token, planId)
+
+        if (!active) {
+          return
+        }
+
+        if (
+          !planPermissions ||
+          planPermissions.can_view !== true
+        ) {
+          setStructure(null)
+          setSubjects([])
+          setPermissions(null)
+
+          setError(
+            'Навчальний план не знайдено або доступ до нього відкликано.'
+          )
+
+          return
+        }
+
 
         if (!active) {
           return
@@ -164,15 +270,35 @@ const activeTab = TABS.some(
         setStructure(planStructure)
         setSubjects(allSubjects)
         setDictionaries(allDictionaries)
+        setPermissions(planPermissions)
         setError('')
+
       } catch (requestError) {
+
         if (active) {
-          setError(requestError.message)
+          setStructure(null)
+          setSubjects([])
+          setDictionaries({})
+          setPermissions(null)
+
+          if (
+            requestError.status === 403 ||
+            requestError.status === 404
+          ) {
+            setError(
+              'Навчальний план не знайдено або доступ до нього відкликано.'
+            )
+          } else {
+            setError(requestError.message)
+          }
         }
+
       } finally {
+
         if (active) {
           setLoading(false)
         }
+
       }
     }
 
@@ -181,7 +307,9 @@ const activeTab = TABS.some(
     return () => {
       active = false
     }
-  }, [token, planId, revision])
+
+  }, [token, planId, revision, user.user_id])
+
 
   function reloadData() {
     setLoading(true)
@@ -210,9 +338,16 @@ const activeTab = TABS.some(
     (subject) => !linkedIds.has(subject.id)
   )
 
-  // Додавання дисципліни до плану
+
+  // ========================================================
+  // 5. ДОДАВАННЯ ДИСЦИПЛІНИ ДО ПЛАНУ
+  // ========================================================
 
   function openAddModal() {
+    if (structure?.plan.user_id !== user.user_id) {
+      return
+    }
+
     setSelectedSubject('')
     setFormError('')
     setAddModalOpen(true)
@@ -227,6 +362,10 @@ const activeTab = TABS.some(
 
   async function handleAddSubject(event) {
     event.preventDefault()
+
+    if (structure?.plan.user_id !== user.user_id) {
+      return
+    }
 
     setFormError('')
     setMessage('')
@@ -261,9 +400,16 @@ const activeTab = TABS.some(
     }
   }
 
-  // Від'єднання дисципліни
+
+  // ========================================================
+  // 6. ВІД'ЄДНАННЯ ДИСЦИПЛІНИ
+  // ========================================================
 
   function openRemoveDialog(subject) {
+    if (structure?.plan.user_id !== user.user_id) {
+      return
+    }
+
     setRemovingSubject(subject)
     setRemoveError('')
   }
@@ -276,7 +422,10 @@ const activeTab = TABS.some(
   }
 
   async function handleRemoveSubject() {
-    if (!removingSubject) {
+    if (
+      !removingSubject ||
+      structure?.plan.user_id !== user.user_id
+    ) {
       return
     }
 
@@ -306,6 +455,11 @@ const activeTab = TABS.some(
       setRemoving(false)
     }
   }
+
+
+  // ========================================================
+  // 7. ЗАВАНТАЖЕННЯ ТА ОБРОБКА ПОМИЛОК
+  // ========================================================
 
   if (loading && !structure) {
     return (
@@ -354,7 +508,34 @@ const activeTab = TABS.some(
     )
   }
 
+
+  // ========================================================
+  // 8. ВИЗНАЧЕННЯ РЕЖИМУ ДОСТУПУ
+  // ========================================================
+
   const plan = structure.plan
+
+  const isOwner = plan.user_id === user.user_id
+
+  // Спільний план відкривається лише для перегляду.
+  // Компоненти редагування та синхронізації не монтуються.
+
+  if (!isOwner) {
+    return (
+      <SharedPlanView
+        structure={structure}
+        permissions={permissions}
+        getLabel={getLabel}
+        loading={loading}
+        onReload={reloadData}
+      />
+    )
+}
+
+
+  // ========================================================
+  // 9. ІНТЕРФЕЙС ВЛАСНОГО НАВЧАЛЬНОГО ПЛАНУ
+  // ========================================================
 
   return (
     <div className="page-stack">
@@ -454,56 +635,56 @@ const activeTab = TABS.some(
 
       </nav>
 
+      {/* Статуси та прогрес завдань плану */}
 
-{/* Статуси та прогрес завдань плану (Progress Service) */}
+      <ProgressSyncProvider structure={structure}>
 
-<ProgressSyncProvider structure={structure}>
+        {/* Ієрархічна структура */}
 
-{/* Ієрархічна структура */}
+        <div hidden={activeTab !== 'structure'}>
+          <PlanStructure
+            key={plan.id}
+            structure={structure}
+            dictionaries={dictionaries}
+            getLabel={getLabel}
+            onAddSubject={openAddModal}
+            onRemoveSubject={openRemoveDialog}
+            onChanged={handleStructureChanged}
+          />
+        </div>
 
-<div hidden={activeTab !== 'structure'}>
-  <PlanStructure
-    key={plan.id}
-    structure={structure}
-    dictionaries={dictionaries}
-    getLabel={getLabel}
-    onAddSubject={openAddModal}
-    onRemoveSubject={openRemoveDialog}
-    onChanged={handleStructureChanged}
-  />
-</div>
+        {/* Навчальні сесії */}
 
-{/* Навчальні сесії */}
+        <div hidden={activeTab !== 'sessions'}>
+          <SessionsTab
+            key={plan.id}
+            structure={structure}
+            dictionaries={dictionaries}
+            getLabel={getLabel}
+            onChanged={handleStructureChanged}
+          />
+        </div>
 
-<div hidden={activeTab !== 'sessions'}>
-  <SessionsTab
-    key={plan.id}
-    structure={structure}
-    dictionaries={dictionaries}
-    getLabel={getLabel}
-    onChanged={handleStructureChanged}
-  />
-</div>
+        {/* Важливі події */}
 
-{/* Важливі події */}
+        <div hidden={activeTab !== 'events'}>
+          <EventsTab
+            key={plan.id}
+            structure={structure}
+            dictionaries={dictionaries}
+            getLabel={getLabel}
+            onChanged={handleStructureChanged}
+          />
+        </div>
 
-<div hidden={activeTab !== 'events'}>
-  <EventsTab
-    key={plan.id}
-    structure={structure}
-    dictionaries={dictionaries}
-    getLabel={getLabel}
-    onChanged={handleStructureChanged}
-  />
-</div>
+        {/* Прогрес навчального плану */}
 
-{/* Прогрес навчального плану */}
+        <div hidden={activeTab !== 'progress'}>
+          <PlanProgress structure={structure} />
+        </div>
 
-<div hidden={activeTab !== 'progress'}>
-  <PlanProgress structure={structure} />
-</div>
+      </ProgressSyncProvider>
 
-</ProgressSyncProvider>
 
       {/* Додавання дисципліни */}
 
@@ -618,6 +799,8 @@ const activeTab = TABS.some(
         )}
 
       </Modal>
+
+      {/* Від'єднання дисципліни */}
 
       <ConfirmDialog
         open={Boolean(removingSubject)}

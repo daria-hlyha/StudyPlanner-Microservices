@@ -13,7 +13,11 @@ from fastapi import (
     status
 )
 
-from dependencies import CurrentUserId, Pagination
+from dependencies import (
+    CurrentUserId,
+    CurrentAuthenticatedUser,
+    Pagination
+)
 
 from schemas.common import ErrorResponse, AwareDateTime
 
@@ -100,8 +104,9 @@ def create_event(
         }
     }
 )
+
 def read_events(
-    user_id: CurrentUserId,
+    current_user: CurrentAuthenticatedUser,
     pagination: Pagination,
 
     plan_id: UUID | None = None,
@@ -130,7 +135,6 @@ def read_events(
         Query(description="Часовий пояс IANA")
     ] = "Europe/Kyiv",
 
-
     search: Annotated[
         str | None,
         Query(
@@ -142,7 +146,7 @@ def read_events(
 ):
 
     return service.list_events(
-        user_id=user_id,
+        user_id=current_user.user_id,
         pagination=pagination,
         plan_id=plan_id,
         subject_id=subject_id,
@@ -153,7 +157,8 @@ def read_events(
         date_from=date_from,
         date_to=date_to,
         search=search,
-        timezone_name=timezone
+        timezone_name=timezone,
+        token=current_user.token
     )
 
 # ==========================================================
@@ -165,14 +170,16 @@ def read_events(
     response_model=EventResponse,
     summary="Отримання важливої події"
 )
+
 def read_event(
     event_id: UUID,
-    user_id: CurrentUserId
+    current_user: CurrentAuthenticatedUser
 ):
 
     return service.get_event(
-        user_id=user_id,
-        event_id=event_id
+        user_id=current_user.user_id,
+        event_id=event_id,
+        token=current_user.token
     )
 
 

@@ -9,6 +9,7 @@ import {
   Clock,
   BookOpen,
   FileText,
+  Settings,
 } from 'lucide-react'
 
 import { useAuth } from '../../context/useAuth.js'
@@ -17,6 +18,15 @@ import { studyPlanApi } from '../../api/studyPlan.js'
 import Modal from '../Modal.jsx'
 import ConfirmDialog from '../ConfirmDialog.jsx'
 import EmptyState from '../EmptyState.jsx'
+import DurationSettingsModal from './DurationSettingsModal.jsx'
+import {
+  getActivityDuration,
+  calculateEndTime,
+  calculateDuration,
+} from '../../utils/duration.js'
+
+
+
 
 function toLocalInput(value) {
   if (!value) return ''
@@ -76,6 +86,18 @@ export default function SessionsTab({
 }) {
   const { token } = useAuth()
 
+  const [durationSettingsOpen, setDurationSettingsOpen] =
+    useState(false)
+
+  const [durationSettings, setDurationSettings] =
+    useState([])
+
+  const [openingCreate, setOpeningCreate] =
+    useState(false)
+
+  const [createError, setCreateError] =
+    useState('')
+
   const [modalOpen, setModalOpen] = useState(false)
   const [editingSession, setEditingSession] =
     useState(null)
@@ -134,21 +156,71 @@ export default function SessionsTab({
 
   // Створення сесії
 
-  function openCreateModal() {
-    setEditingSession(null)
-    setForm(buildForm())
+
+  // Створення навчальної сесії
+
+  async function openCreateModal() {
+    if (openingCreate) return
+
+    setOpeningCreate(true)
+    setCreateError('')
     setFormError('')
-    setModalOpen(true)
+
+    try {
+      const response =
+        await studyPlanApi.getDurationSettings(token)
+
+      setDurationSettings(response.items)
+
+      setEditingSession(null)
+      setForm(buildForm())
+      setModalOpen(true)
+
+    } catch (requestError) {
+      setCreateError(
+        'Не вдалося завантажити налаштування тривалості: ' +
+        requestError.message
+      )
+
+    } finally {
+      setOpeningCreate(false)
+    }
   }
+
 
   // Редагування сесії
 
-  function openEditModal(session) {
-    setEditingSession(session)
-    setForm(buildForm(session))
+
+  // Редагування сесії
+
+  async function openEditModal(session) {
+    if (openingCreate) return
+
+    setOpeningCreate(true)
+    setCreateError('')
     setFormError('')
-    setModalOpen(true)
+
+    try {
+      const response =
+        await studyPlanApi.getDurationSettings(token)
+
+      setDurationSettings(response.items)
+
+      setEditingSession(session)
+      setForm(buildForm(session))
+      setModalOpen(true)
+
+    } catch (requestError) {
+      setCreateError(
+        'Не вдалося завантажити налаштування тривалості: ' +
+        requestError.message
+      )
+
+    } finally {
+      setOpeningCreate(false)
+    }
   }
+
 
   function closeModal() {
     if (!saving) {
@@ -157,16 +229,71 @@ export default function SessionsTab({
     }
   }
 
+
+
   function handleChange(event) {
     const { name, value } = event.target
 
-    setForm((previous) => ({
-      ...previous,
-      [name]: value,
-    }))
+    setForm((previous) => {
+      const updated = {
+        ...previous,
+        [name]: value,
+      }
+
+      // 1. Зміна типу навчальної сесії
+
+      if (name === 'session_type') {
+
+        const duration = getActivityDuration(
+          durationSettings,
+          'session_type',
+          updated.session_type
+        )
+
+        updated.end_at = calculateEndTime(
+          updated.start_at,
+          duration
+        )
+      }
+
+      // 2. Зміна часу початку сесії
+
+      if (name === 'start_at') {
+
+        // Отримання попередньої фактичної тривалості
+
+        const previousDuration = calculateDuration(
+          previous.start_at,
+          previous.end_at
+        )
+
+        // Отримання налаштованої тривалості
+
+        const configuredDuration = getActivityDuration(
+          durationSettings,
+          'session_type',
+          updated.session_type
+        )
+
+        // Збереження фактичної тривалості,
+        // якщо вона вже була визначена
+
+        const duration =
+          previousDuration ?? configuredDuration
+
+        updated.end_at = calculateEndTime(
+          updated.start_at,
+          duration
+        )
+      }
+
+      return updated
+    })
 
     setFormError('')
   }
+
+
 
   function handleContextChange(event) {
     setForm((previous) => ({
@@ -322,6 +449,7 @@ export default function SessionsTab({
         'Навчальну сесію успішно видалено.'
       )
 
+
     } catch (requestError) {
       setDeleteError(requestError.message)
     } finally {
@@ -329,10 +457,18 @@ export default function SessionsTab({
     }
   }
 
+  // Розрахунок фактичної тривалості сесії
+
+  const formDuration = calculateDuration(
+    form.start_at,
+    form.end_at
+  )
+
   return (
     <section className="plan-section glass-panel">
 
       {/* Верхня панель */}
+
 
       <div className="plan-section-header">
 
@@ -346,16 +482,38 @@ export default function SessionsTab({
           </p>
         </div>
 
+
+      <div className="duration-toolbar-actions">
+
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => setDurationSettingsOpen(true)}
+        >
+          <Settings size={17} />
+          Налаштування тривалості
+        </button>
+
         <button
           type="button"
           className="button button-primary"
           onClick={openCreateModal}
+          disabled={openingCreate}
         >
           <Plus size={17} />
           Додати сесію
         </button>
 
       </div>
+
+
+      </div>
+
+      {createError && (
+        <div className="alert alert-error" role="alert">
+          {createError}
+        </div>
+      )}
 
       {/* Список навчальних сесій */}
 
@@ -479,6 +637,7 @@ export default function SessionsTab({
                     title="Редагувати сесію"
                     aria-label="Редагувати сесію"
                     onClick={() => openEditModal(session)}
+                    disabled={openingCreate}
                   >
                     <Pencil size={16} />
                   </button>
@@ -501,6 +660,16 @@ export default function SessionsTab({
 
         </div>
 
+      )}
+
+      {/* Налаштування тривалості навчальних сесій */}
+
+      {durationSettingsOpen && (
+        <DurationSettingsModal
+          token={token}
+          activityType="session_type"
+          onClose={() => setDurationSettingsOpen(false)}
+        />
       )}
 
       {/* Створення та редагування */}
@@ -732,6 +901,12 @@ export default function SessionsTab({
                 required
                 disabled={saving}
               />
+
+              {formDuration !== null && (
+                <small>
+                  Тривалість сесії: {formDuration} хв
+                </small>
+              )}
 
             </label>
 

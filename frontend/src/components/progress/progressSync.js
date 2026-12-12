@@ -1,6 +1,14 @@
 import { progressApi } from '../../api/progress.js'
 import { studyPlanApi } from '../../api/studyPlan.js'
 
+
+// Режим асинхронної синхронізації через RabbitMQ
+export const RABBITMQ_SYNC_ENABLED =
+  import.meta.env.VITE_RABBITMQ_SYNC_ENABLED === 'true'
+
+const SYNC_RETRY_DELAY = 1000
+const SYNC_MAX_ATTEMPTS = 15
+
 // Синхронізація навчальних завдань Study Plan Service з Progress Service.
 //
 // Власником завдань є Study Plan Service, а Progress Service зберігає
@@ -46,8 +54,81 @@ function getChanges(tracked, expected) {
   return changes
 }
 
+
+
+// Отримання завдань, синхронізованих через RabbitMQ.
+// Frontend не створює, не оновлює та не видаляє
+// записи відстеження в Progress Service.
+async function loadRabbitMQTasks(token, structure, isActive) {
+  const planId = structure.plan.id
+
+  const modulesById = new Map(
+    structure.modules.map((module) => [module.id, module])
+  )
+
+  const expected = new Map(
+    structure.tasks.map((task) => [
+      task.id,
+      toTrackedData(task, planId, modulesById),
+    ])
+  )
+
+  for (let attempt = 0; attempt < SYNC_MAX_ATTEMPTS; attempt += 1) {
+    if (!isActive()) {
+      return new Map()
+    }
+
+    const trackedList = await progressApi.getAllTasks(
+      token,
+      { plan_id: planId }
+    )
+
+    if (!isActive()) {
+      return new Map()
+    }
+
+    const tracked = new Map(
+      trackedList.map((item) => [item.task_id, item])
+    )
+
+    const synchronized =
+      tracked.size === expected.size &&
+      [...expected.entries()].every(([taskId, data]) => {
+        const current = tracked.get(taskId)
+
+        return (
+          current &&
+          Object.keys(getChanges(current, data)).length === 0
+        )
+      })
+
+    if (synchronized) {
+      return tracked
+    }
+
+    // RabbitMQ може ще обробляти інтеграційні повідомлення.
+    if (attempt < SYNC_MAX_ATTEMPTS - 1) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, SYNC_RETRY_DELAY)
+      })
+    }
+  }
+
+  throw new Error(
+    'Синхронізація через RabbitMQ ще не завершена. Спробуйте оновити прогрес.'
+  )
+}
+
+
 // Повертає завдання плану з Progress Service у вигляді Map(task_id -> запис)
-export async function syncPlanTasks(token, structure) {
+export async function syncPlanTasks(
+  token,
+  structure,
+  isActive = () => true
+) {
+  if (RABBITMQ_SYNC_ENABLED) {
+    return loadRabbitMQTasks(token, structure, isActive)
+  }
   const planId = structure.plan.id
   const modulesById = new Map(
     structure.modules.map((module) => [module.id, module])
@@ -124,6 +205,11 @@ export async function syncPlanTasks(token, structure) {
 // Відсутність у списку не є достатньою підставою для видалення:
 // підтверджуємо її окремим запитом до сервісу-власника завдання.
 export async function reconcileOrphanedTasks(token) {
+  // У режимі RabbitMQ видалення записів відстеження
+  // виконується Consumer мікросервісу Progress Service.
+  if (RABBITMQ_SYNC_ENABLED) {
+    return
+  }
   const tracked = await progressApi.getAllTasks(token)
   const existing = new Set()
   const limit = 100

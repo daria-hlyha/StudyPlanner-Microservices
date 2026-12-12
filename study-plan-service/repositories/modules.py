@@ -251,6 +251,41 @@ def get_module(
 
 
 # ==========================================================
+# 5.1. ОТРИМАННЯ ПЛАНУ НАВЧАЛЬНОГО МОДУЛЯ
+# ==========================================================
+
+def get_module_plan_id(
+    connection: Connection,
+    module_id: UUID
+) -> UUID | None:
+    """Отримання ідентифікатора плану, якому належить модуль."""
+
+    query = """
+        SELECT plan_id
+        FROM study_plan.study_modules
+        WHERE id = %s
+    """
+
+    with connection.cursor(
+        row_factory=dict_row
+    ) as cursor:
+
+        cursor.execute(
+            query,
+            (module_id,)
+        )
+
+        result = cursor.fetchone()
+
+        if result is None:
+            return None
+
+        return result["plan_id"]
+
+
+
+
+# ==========================================================
 # 6. ОНОВЛЕННЯ НАВЧАЛЬНОГО МОДУЛЯ
 # ==========================================================
 

@@ -11,6 +11,8 @@ import {
   RotateCcw,
   Save,
   ArrowRight,
+  Users,
+  Eye,
 } from 'lucide-react'
 
 import { useAuth } from '../context/useAuth.js'
@@ -52,6 +54,9 @@ function formatDate(value) {
 export default function PlansPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
+  const [planScope, setPlanScope] = useState('own')
+
+  const isShared = planScope === 'shared'
 
   const [plans, setPlans] = useState([])
   const [planTypes, setPlanTypes] = useState([])
@@ -99,11 +104,15 @@ export default function PlansPage() {
     async function loadPlans() {
       try {
         const [response, dictionary] = await Promise.all([
-          studyPlanApi.getPlans(token, {
-            ...appliedFilters,
-            limit: PAGE_SIZE,
-            offset,
-          }),
+      (
+        isShared
+        ? studyPlanApi.getSharedPlans
+        : studyPlanApi.getPlans
+      )(token, {
+        ...appliedFilters,
+        limit: PAGE_SIZE,
+        offset,
+      }),
 
           studyPlanApi.getDictionary('plan_type'),
         ])
@@ -133,7 +142,7 @@ export default function PlansPage() {
     return () => {
       active = false
     }
-  }, [token, appliedFilters, offset, revision])
+  }, [token, appliedFilters, offset, revision, isShared])
 
   // Завантаження структури вибраного плану
 
@@ -173,6 +182,33 @@ export default function PlansPage() {
     }
   }, [token, viewingPlan])
 
+
+// Перемикання власних та спільних планів
+
+function changePlanScope(scope) {
+  if (scope === planScope || saving || deleting) {
+    return
+  }
+
+  setPlanScope(scope)
+  setPlans([])
+  setTotal(0)
+  setOffset(0)
+
+  setLoading(true)
+  setHasLoaded(false)
+
+  setError('')
+  setMessage('')
+
+  setModalOpen(false)
+  setEditingPlan(null)
+  setDeletingPlan(null)
+
+  resetFilters()
+}
+
+
   function reloadPlans() {
     setLoading(true)
     setError('')
@@ -200,6 +236,7 @@ export default function PlansPage() {
   // Створення та редагування
 
   function openCreateModal() {
+    if (isShared) return
     setEditingPlan(null)
     setForm(buildForm())
     setFormError('')
@@ -207,6 +244,7 @@ export default function PlansPage() {
   }
 
   function openEditModal(plan) {
+    if (isShared) return
     setEditingPlan(plan)
     setForm(buildForm(plan))
     setFormError('')
@@ -233,7 +271,7 @@ export default function PlansPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-
+    if (isShared) return
     setFormError('')
     setMessage('')
 
@@ -298,6 +336,7 @@ export default function PlansPage() {
   // Видалення навчального плану
 
   function openDeleteDialog(plan) {
+    if (isShared) return
     setDeletingPlan(plan)
     setDeleteError('')
   }
@@ -310,6 +349,7 @@ export default function PlansPage() {
   }
 
   async function handleDelete() {
+    if (isShared) return
     if (!deletingPlan) {
       return
     }
@@ -370,19 +410,29 @@ function openPlanStructure(plan) {
           </div>
 
           <div>
-            <h2>Мої навчальні плани</h2>
+            <h2>
+              {isShared
+                ? 'Спільні навчальні плани'
+                : 'Мої навчальні плани'}
+            </h2>
 
             <p>
               {loading && hasLoaded
                 ? 'Оновлення результатів...'
                 : loading || error
-                ? 'Плануйте та організовуйте навчання'
+                ? (
+                  isShared
+                    ? 'Плани, до яких вам надано доступ'
+                    : 'Плануйте та організовуйте навчання'
+                )
                 : `${hasFilters ? 'Знайдено' : 'Усього планів'}: ${total}`}
             </p>
           </div>
 
         </div>
 
+
+      {!isShared && (
         <button
           type="button"
           className="button button-primary"
@@ -392,8 +442,45 @@ function openPlanStructure(plan) {
           <Plus size={18} />
           Створити план
         </button>
+      )}
+
 
       </section>
+
+
+
+{/* Власні та спільні навчальні плани */}
+
+  <nav
+    className="plan-tabs glass-panel plan-scope-tabs"
+    aria-label="Доступ до навчальних планів"
+  >
+    <button
+      type="button"
+      className={
+        `plan-tab${!isShared ? ' plan-tab-active' : ''}`
+      }
+      aria-pressed={!isShared}
+      disabled={saving || deleting}
+      onClick={() => changePlanScope('own')}
+    >
+      <ClipboardList size={18} />
+      <span>Мої плани</span>
+    </button>
+
+    <button
+      type="button"
+      className={
+        `plan-tab${isShared ? ' plan-tab-active' : ''}`
+      }
+      aria-pressed={isShared}
+      disabled={saving || deleting}
+      onClick={() => changePlanScope('shared')}
+    >
+      <Users size={18} />
+      <span>Спільні плани</span>
+    </button>
+  </nav>
 
       {message && (
         <div className="alert alert-success" role="status">
@@ -490,23 +577,35 @@ function openPlanStructure(plan) {
 
       ) : plans.length === 0 ? (
 
-        <EmptyState
-          icon={ClipboardList}
-          title={
-            hasFilters
-              ? 'Навчальних планів не знайдено'
+
+      <EmptyState
+        icon={isShared ? Users : ClipboardList}
+        title={
+          hasFilters
+            ? 'Навчальних планів не знайдено'
+            : isShared
+              ? 'У вас ще немає спільних планів'
               : 'У вас ще немає навчальних планів'
-          }
-          description={
-            hasFilters
-              ? 'Спробуйте змінити параметри пошуку.'
+        }
+        description={
+          hasFilters
+            ? 'Спробуйте змінити параметри пошуку.'
+            : isShared
+              ? 'Тут відображатимуться навчальні плани, до яких інші користувачі надали вам доступ.'
               : 'Створіть навчальний план для організації занять, завдань та підготовки до іспитів.'
-          }
-          actionLabel={
-            hasFilters ? undefined : 'Створити план'
-          }
-          onAction={openCreateModal}
-        />
+        }
+        actionLabel={
+          !isShared && !hasFilters
+            ? 'Створити план'
+            : undefined
+        }
+        onAction={
+          isShared
+            ? undefined
+            : openCreateModal
+        }
+      />
+
 
       ) : (
 
@@ -533,6 +632,21 @@ function openPlanStructure(plan) {
                 </div>
 
                 <h3>{plan.title}</h3>
+
+                {isShared && (
+                  <div className="shared-plan-access">
+                    <Eye size={15} />
+
+                    <span>
+                      {plan.permissions?.role === 'commenter'
+                        ? 'Commenter — Коментатор'
+                        : plan.permissions?.role === 'viewer'
+                          ? 'Viewer — Переглядач'
+                          : 'Спільний доступ'}
+                    </span>
+                  </div>
+                )}
+
 
                 {plan.description && (
                   <p className="plan-description">
@@ -567,31 +681,35 @@ function openPlanStructure(plan) {
                     <ArrowRight size={16} />
                   </button>
 
-                  <div className="resource-card-actions">
 
-                    <button
-                      type="button"
-                      className="icon-button"
-                      title="Редагувати план"
-                      aria-label={`Редагувати ${plan.title}`}
-                      disabled={loading}
-                      onClick={() => openEditModal(plan)}
-                    >
-                      <Pencil size={16} />
-                    </button>
+              {!isShared && (
+                <div className="resource-card-actions">
 
-                    <button
-                      type="button"
-                      className="icon-button icon-button-danger"
-                      title="Видалити план"
-                      aria-label={`Видалити ${plan.title}`}
-                      disabled={loading}
-                      onClick={() => openDeleteDialog(plan)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title="Редагувати план"
+                    aria-label={`Редагувати ${plan.title}`}
+                    disabled={loading}
+                    onClick={() => openEditModal(plan)}
+                  >
+                    <Pencil size={16} />
+                  </button>
 
-                  </div>
+                  <button
+                    type="button"
+                    className="icon-button icon-button-danger"
+                    title="Видалити план"
+                    aria-label={`Видалити ${plan.title}`}
+                    disabled={loading}
+                    onClick={() => openDeleteDialog(plan)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+
+                </div>
+              )}
+
 
                 </div>
 
