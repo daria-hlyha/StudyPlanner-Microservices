@@ -12,7 +12,7 @@ StudyPlanner — вебсистема планування навчання та
 - Low Coupling — низька взаємна залежність мікросервісів;
 - Secure-by-Design — врахування вимог безпеки на етапі проєктування.
 
-Інфраструктура системи розгортається за допомогою Docker Compose.
+Інфраструктура системи розгортається за допомогою Docker Compose (ПЗ №1–4) або Kubernetes (ПЗ №5).
 
 ## 2. Основні компоненти системи
 
@@ -26,9 +26,10 @@ StudyPlanner — вебсистема планування навчання та
 | RabbitMQ | Асинхронний обмін повідомленнями |
 | Prometheus | Збирання та зберігання метрик |
 | Grafana | Візуалізація метрик та моніторинг |
-| Docker Compose | Конфігурування та розгортання інфраструктури |
+| Docker Compose | Локальне розгортання інфраструктури |
+| Kubernetes | Оркестрація контейнерів у ПЗ №5 |
 
-Документація описує інтегровану реалізацію ПЗ №4: предметні REST API, вебінтерфейс, спільний доступ ACL, асинхронний обмін подіями та персональні налаштування тривалості занять. Результати попередніх перевірок наведено окремо від фінальної перевірки поточної конфігурації.
+Документація охоплює ПЗ №1–5: предметні REST API, вебінтерфейс, спільний доступ ACL, асинхронний обмін подіями та персональні налаштування тривалості занять і розгортання в Kubernetes. Результати попередніх перевірок наведено окремо від фінальної перевірки поточної конфігурації.
 
 ## 3. Технологічний стек
 
@@ -146,7 +147,17 @@ StudyPlanner-Microservices/
 │   ├── package.json
 │   ├── package-lock.json
 │   ├── playwright.config.js
-│   └── vite.config.js
+│   ├── vite.config.js
+│   ├── Dockerfile
+│   ├── .dockerignore
+│   └── nginx.conf
+│
+├── k8s/
+│   ├── infrastructure/
+│   ├── auth-service/
+│   ├── study-plan-service/
+│   ├── progress-service/
+│   └── frontend/
 │
 ├── infrastructure/
 │   ├── postgres/
@@ -182,7 +193,8 @@ StudyPlanner-Microservices/
 | study-plan-service/ | Управління навчальними планами та ресурсами |
 | progress-service/ | Відстеження навчального прогресу |
 | frontend/ | Клієнтський застосунок React та його тести |
-| infrastructure/ | Конфігурація PostgreSQL, Prometheus та Grafana |
+| infrastructure/ | Конфігурація PostgreSQL, Prometheus та Grafana для Compose |
+| k8s/ | Маніфести Kubernetes |
 | routers/ | Обробка HTTP-запитів REST API |
 | schemas/ | Моделі та валідація даних |
 | services/ | Реалізація бізнес-логіки |
@@ -196,7 +208,7 @@ StudyPlanner-Microservices/
 | compose.yaml | Конфігурація розгортання системи Docker Compose |
 | .env.example | Шаблон змінних середовища |
 
-Наведено скорочену структуру інтегрованої версії ПЗ №4. Вкладені предметні модулі, окремі тестові файли та службові файли відображено узагальнено.
+Наведено скорочену структуру інтегрованого проєкту. Вкладені предметні модулі, окремі тестові файли та службові файли відображено узагальнено.
 
 Конфіденційні файли, локальні резервні копії та службові директорії Git у структурі не наведено.
 
@@ -234,12 +246,14 @@ git clone https://github.com/daria-hlyha/StudyPlanner-Microservices.git
 cd StudyPlanner-Microservices
 ```
 
-Після публікації фінальної інтегрованої версії ПЗ №4:
+Для версії ПЗ №5 (після публікації спільної гілки):
 
 ```cmd
 git fetch origin
-git switch integration/pz4
+git switch integration/pz5
 ```
+
+Для відтворення окремої версії ПЗ №4 використовуйте `git switch integration/pz4`. Розділи 7–17 описують запуск через Docker Compose; інструкція Kubernetes наведена в розділі 22.
 
 Відкрити проєкт у Visual Studio Code:
 
@@ -911,7 +925,7 @@ Auth Service зберігає дозволи для конкретного на�
 ### 16.2. Відомі обмеження
 
 - Міжсервісний `/api/v1/roles/access/check` довіряє переданому `owner_id` і не має власної перевірки автентифікації. Запит ACL-запису фільтрується за ресурсом та отримувачем, а не за фактичним власником. Необхідне додаткове захищення міжсервісного API.
-- Перевірки фактичного власника під час надання дозволу та доступу до списку ACL-записів у Auth Service потребують посилення. Перед фінальною здачею узгодити з відповідальною учасницею та перевірити негативні сценарії доступу.
+- Перевірки фактичного власника під час надання дозволу та доступу до списку ACL-записів у Auth Service потребують посилення. Це обмеження залишається актуальним; функціональні негативні сценарії не замінюють повного аудиту авторизації.
 - У `ProfilePage.jsx` залишено застарілий ключ відображення `observer` замість `viewer` (логіка дозволів від цього не залежить).
 - Надійність доставки подій Auth і Progress обмежена відсутністю Outbox. Повний аудит безпеки та навантажувальне тестування не проводилися.
 - Початкова синхронізація не є загальним механізмом видалення всіх історичних осиротілих записів прогресу.
@@ -972,9 +986,13 @@ docker compose up -d
 | `feature/pz4-auth-service` | Auth Service, Вікторія Громова |
 | `feature/pz4-study-plan-service` | Study Plan Service, Дар'я Глига |
 | `feature/pz4-progress-service` | Progress Service, Наталія |
-| `integration/pz4` | Цільова спільна версія ПЗ №4 |
+| `integration/pz4` | Завершена спільна версія ПЗ №4 |
+| `feature/kubernetes/study_plan_service` | Спільна інфраструктура, Study Plan та Frontend у Kubernetes |
+| `feature/pz5-auth-service` | Kubernetes Auth Service |
+| `feature/pz5-progress-service` | Kubernetes Progress Service |
+| `integration/pz5` | Спільна версія ПЗ №5 |
 
-Вихідні версії для інтеграції: Auth `5208d38`, Study Plan `ad886c4`, Progress `1207bab`. Попередня локальна протестована інтеграція — `d065773`. Зміни конфігурації запуску та документації перевіряються окремо перед публікацією. Зміни Kubernetes належать до ПЗ №5 і не включаються в цю версію.
+Вихідні версії для інтеграції: Auth `5208d38`, Study Plan `ad886c4`, Progress `1207bab`. Попередня локальна протестована інтеграція — `d065773`. Фінальну ПЗ №4 об’єднано через Pull Request #13 (`aaa4cf0`). ПЗ №5 базується на цій версії; Kubernetes-конфігурації інтегровано окремо в `integration/pz5`.
 
 ## 19. Реалізована функціональність і внесок команди
 
@@ -992,7 +1010,7 @@ Publisher, Consumer, Transactional Outbox, валідація та ідемпо�
 
 ### Спільна інтеграція
 
-Три сервіси використовують PostgreSQL, RabbitMQ, JWT, REST API та спільний React Frontend. Моніторинг здійснюється через Prometheus і Grafana. Наступний етап — розгортання на Kubernetes у ПЗ №5.
+Три сервіси використовують PostgreSQL, RabbitMQ, JWT, REST API та спільний React Frontend. Моніторинг здійснюється через Prometheus і Grafana. У ПЗ №5 ці компоненти розгорнуто в Kubernetes: Дар’я підготувала спільну інфраструктуру, Study Plan та Frontend; Наталія — маніфести Auth і Progress. Результати спільної інтеграції наведено в розділі 22.
 
 ## 20. Результати перевірки основи для ПЗ № 3
 
@@ -1096,26 +1114,182 @@ docker run --rm study-plan-tests:pz4 python -m pytest tests --ignore=tests/integ
 
 ### 21.2. Фінальна перевірка інтегрованої конфігурації
 
-Фінальне тестування виконано 15.12.2026 у середовищі studyplanner-pz4-final, гілка integration/pz4-final.
+Дата: 15.12.2026. Версію ПЗ №4 опубліковано в `integration/pz4` (`aaa4cf0`).
 
 | Перевірка | Результат |
 |---|---:|
-| Модульні тести Study Plan Service | 2001 passed |
+| Модульні тести Study Plan | 2001 passed |
 | Інтеграційні тести PostgreSQL | 264 passed, 3 skipped |
-| Progress API | 58/58 |
-| Progress RabbitMQ Consumer | 17/17 |
 | Playwright | 109 passed |
-| Загальна кількість успішних перевірок | 2449 |
-| Наскрізні інтеграційні сценарії | 4/4 |
-| Docker Compose | 7/7 контейнерів |
-| Healthcheck | 5/5 |
-| Transactional Outbox під час наскрізного тестування | 12/12 подій |
-| Progress Consumer під час наскрізного тестування | 12/12 подій |
-| Study Plan Consumer під час наскрізного тестування | 5/5 подій |
+| Progress API | 58/58 |
+| Progress Consumer | 17/17 |
+| Усього успішних автоматизованих перевірок | 2449 |
+| Окремі наскрізні сценарії | 4/4 |
+
+Перевірено створення ресурсів, синхронізацію, зміни статусів та історію, ACL, каскадне видалення й очищення дозволів. Усі 12 подій Outbox опубліковано без невдалих спроб; Prometheus — 4/4 UP, Grafana — database=ok. Production build Frontend успішний. Модульний запуск не включав `tests/test_database.py` та `tests/integration` (інтеграційні тести запускалися окремо). Результати попередніх запусків не додаються до фінального підсумку. Відомі обмеження наведено в розділі 16.2.
+
+## 22. Практична робота №5 — розгортання в Kubernetes
+
+### 22.1. Загальна інформація
+
+Практична робота №5 присвячена розгортанню інтегрованого мікросервісного застосунку StudyPlanner у Kubernetes (Docker Desktop). Основою є завершена ПЗ №4 (`integration/pz4`, `aaa4cf0`). Спільна гілка — `integration/pz5`.
+
+Усі компоненти розміщуються в Namespace `studyplanner`. Функціональність попередніх практичних робіт збережено. Мікросервіси взаємодіють через REST API та RabbitMQ; PostgreSQL містить окремі схеми `auth`, `study_plan`, `progress` з окремими службовими користувачами.
+
+### 22.2. Компоненти
+
+| Компонент | Ресурс Kubernetes | Service | Порт |
+|---|---|---|---|
+| PostgreSQL | StatefulSet | postgres (headless) | 5432 |
+| RabbitMQ | StatefulSet | rabbitmq (headless) | 5672, 15672 |
+| Auth Service | Deployment | auth-service | 8000 |
+| Study Plan Service | Deployment | study-plan-service | 8000 |
+| Progress Service | Deployment | progress-service | 8000 |
+| Frontend | Deployment | frontend | 80 |
+| Prometheus | Deployment | prometheus | 9090 |
+| Grafana | Deployment | grafana | 3000 |
+
+Спільні параметри зберігаються у `studyplanner-config`, конфіденційні — у `studyplanner-secret`. Для PostgreSQL, RabbitMQ, Prometheus та Grafana передбачено по одному PVC обсягом 1 GiB. Зовнішні образи інфраструктури зафіксовано за SHA256 digest. Образи застосунку збираються локально з тегом `pz5` та використовують `imagePullPolicy: Never`.
+
+Auth Service забезпечує реєстрацію, JWT, ролі та ACL. Study Plan Service забезпечує управління навчальними ресурсами, міграції, Transactional Outbox і споживання подій. Progress Service обробляє статуси, історію, прогрес, навчальні цілі та події Study Plan. Для мікросервісів налаштовано startup, readiness та liveness probes. React Frontend збирається в багатостадійному Dockerfile і обслуговується Nginx, який здійснює внутрішню DNS-маршрутизацію та передає заголовок Authorization.
+
+### 22.3. Розгортання нового локального середовища
+
+Передумови: Docker Desktop із запущеним Kubernetes, Docker CLI, kubectl, доступ до реєстрів образів, StorageClass за замовчуванням із підтримкою динамічного виділення PVC. Команди нижче призначені для Windows CMD і виконуються з кореня репозиторію у гілці `integration/pz5`. Перевіряйте успіх кожної команди перед наступною.
+
+#### 22.3.1. Перевірка середовища та збирання образів
+
+```cmd
+kubectl config use-context docker-desktop
+kubectl get nodes
+kubectl get storageclass
+docker build -t studyplanner/auth-service:pz5 ./auth-service
+docker build -t studyplanner/study-plan-service:pz5 ./study-plan-service
+docker build -t studyplanner/progress-service:pz5 ./progress-service
+docker build -t studyplanner/frontend:pz5 ./frontend
+```
+
+Локальні образи повинні бути доступними вузлу Kubernetes. Dockerfile Frontend задає `VITE_RABBITMQ_SYNC_ENABLED=true` за замовчуванням на етапі збирання. Study Plan Deployment задає `RABBITMQ_WORKERS_ENABLED=true`.
+
+#### 22.3.2. Namespace, ConfigMap і Secret
+
+Для **нового** середовища створіть локальний файл конфіденційних параметрів:
+
+```cmd
+if not exist k8s\infrastructure\.env.k8s copy k8s\infrastructure\.env.example k8s\infrastructure\.env.k8s
+notepad k8s\infrastructure\.env.k8s
+```
+
+Замініть усі сім шаблонних значень власними надійними секретами. Не додавайте цей файл до Git. Для наявного середовища використовуйте чинні секрети: заміна Secret не змінює автоматично паролі вже ініціалізованих баз чи брокера.
+
+```cmd
+kubectl apply -f k8s/infrastructure/namespace.yaml
+kubectl apply -f k8s/infrastructure/configmap.yaml
+kubectl create secret generic studyplanner-secret --from-env-file=k8s/infrastructure/.env.k8s -n studyplanner
+```
+
+Команда `create secret` призначена для першого розгортання. Якщо Secret уже існує, не створюйте його повторно та не змінюйте паролі без окремої процедури ротації.
+
+#### 22.3.3. Інфраструктура
+
+```cmd
+kubectl apply -f k8s/infrastructure/postgres-init.yaml
+kubectl apply -f k8s/infrastructure/postgres.yaml
+kubectl apply -f k8s/infrastructure/rabbitmq.yaml
+kubectl rollout status statefulset/postgres -n studyplanner --timeout=300s
+kubectl rollout status statefulset/rabbitmq -n studyplanner --timeout=300s
+kubectl apply -f k8s/infrastructure/prometheus-config.yaml
+kubectl apply -f k8s/infrastructure/prometheus.yaml
+kubectl apply -f k8s/infrastructure/grafana-datasources.yaml
+kubectl apply -f k8s/infrastructure/grafana-providers.yaml
+kubectl apply -f k8s/infrastructure/grafana-dashboards.yaml
+kubectl apply -f k8s/infrastructure/grafana.yaml
+```
+
+Скрипти ініціалізації PostgreSQL створюють схеми та службових користувачів при першій ініціалізації порожнього каталогу даних. Не видаляйте PVC для повторного запуску. Prometheus збирає метрики з трьох мікросервісів і власного endpoint; Grafana використовує налаштоване джерело Prometheus та підготовлені dashboards.
+
+#### 22.3.4. Мікросервіси та Frontend
+
+```cmd
+kubectl apply -f k8s/auth-service/
+kubectl rollout status deployment/auth-service -n studyplanner --timeout=300s
+kubectl apply -f k8s/study-plan-service/
+kubectl apply -f k8s/progress-service/
+kubectl rollout status deployment/study-plan-service -n studyplanner --timeout=300s
+kubectl rollout status deployment/progress-service -n studyplanner --timeout=300s
+kubectl apply -f k8s/frontend/
+kubectl rollout status deployment -n studyplanner --timeout=300s
+kubectl get pods,svc,pvc -n studyplanner
+```
+
+Очікуваний стан: 8 Pods `1/1 Running`, 8 Services, 4 PVC `Bound`. Якщо перевірка не пройдена, перевірте `kubectl describe pod` і `kubectl logs` відповідного компонента. При повторному збиранні образу з тим самим тегом виконайте `kubectl rollout restart deployment/<name> -n studyplanner` для відповідного Deployment та перевірте rollout.
+
+### 22.4. Доступ до системи
+
+Запустіть кожен port-forward в окремому терміналі (залишайте його відкритим):
+
+```cmd
+kubectl port-forward -n studyplanner svc/frontend 8080:80
+kubectl port-forward -n studyplanner svc/prometheus 9091:9090
+kubectl port-forward -n studyplanner svc/grafana 3001:3000
+```
+
+| Інтерфейс | URL |
+|---|---|
+| StudyPlanner | http://localhost:8080 |
+| Prometheus targets | http://localhost:9091/targets |
+| Grafana | http://localhost:3001 |
+| OpenAPI Auth | http://localhost:8080/api/auth/openapi.json |
+| OpenAPI Study Plan | http://localhost:8080/api/study-plan/openapi.json |
+| OpenAPI Progress | http://localhost:8080/api/progress/openapi.json |
+
+Nginx видаляє префікси `/api/auth`, `/api/study-plan` та `/api/progress` перед передаванням запиту відповідному Backend. Наприклад, маршрут реєстрації — `/api/auth/api/v1/auth/register`. Облікові записи й навчальні дані нового середовища Kubernetes не переносяться автоматично з Docker Compose.
+
+### 22.5. Перевірка роботи
+
+```cmd
+curl -f http://localhost:8080/health
+curl -f http://localhost:8080/api/study-plan/consumer-check
+curl -f http://localhost:8080/api/study-plan/outbox-check
+curl -f http://localhost:8080/api/progress/consumer-check
+curl -f "http://localhost:9091/api/v1/query?query=up"
+curl -f http://localhost:3001/api/health
+kubectl exec -n studyplanner rabbitmq-0 -- rabbitmqctl list_queues name consumers messages_ready messages_unacknowledged
+```
+
+Автоматизовані перевірки Progress Service (створюють тестові ресурси; перевірка Consumer навмисно надсилає повторні й некоректні повідомлення):
+
+```cmd
+kubectl exec -n studyplanner deployment/progress-service -- python test_progress_api.py
+kubectl exec -n studyplanner deployment/progress-service -- python test_events_consumer.py
+```
+
+### 22.6. Фактичні результати інтеграції (15.12.2026)
+
+| Перевірка | Результат |
+|---|---|
+| Docker-образи застосунку | 4/4 зібрано |
+| Pods / Services | 8/8 Running (Ready 1/1) / 8 Services |
+| PVC | 4/4 Bound |
+| Progress API | 58/58 |
+| RabbitMQ Events | 17/17 |
+| Наскрізні сценарії через Nginx | 4/4 |
+| Transactional Outbox | 12/12 опубліковано; 0 pending, 0 failed, 0 failed_attempts |
+| Study Plan Consumer | 22 processed, 0 duplicates, 0 rejected, last_error=null |
+| Progress Consumer | 22 processed, 1 duplicate, 2 rejected, last_error=null |
+| RabbitMQ | 3 черги, по 1 споживачу; 0 ready, 0 unacknowledged |
 | Prometheus | 4/4 UP |
-| Grafana API | database: ok |
-| Production build Frontend | SUCCESS |
+| Grafana | database=ok; перевірено підключення Prometheus та dashboard Study Plan |
+| Frontend | HTTP 200; реєстрація та маршрутизація API підтверджені |
 
-Підтверджено асинхронну синхронізацію, ідемпотентність повідомлень, збереження статусів та історії, спільний доступ, каскадне видалення і персональні налаштування тривалості занять та сесій.
+Чотири наскрізні сценарії виконано окремими локальними тестовими скриптами, адаптованими з ПЗ №4. Вони не входять до відстежуваного коду в цій версії. Перевірено створення ресурсів і синхронізацію завдань, оновлення статусів та історії, розрахунок прогресу (33,33% для одного виконаного завдання з трьох), ACL Viewer/Commenter і відкликання прав, каскадне видалення завдань, модулів, планів, цілей та ACL. Демонстраційний план залишився незмінним. Лічильники duplicate/rejected у Progress не збільшилися під час цих сценаріїв: вони є результатом попередніх навмисних негативних тестів.
 
-У фінальних запусках невдалих перевірок немає. Три інтеграційні тести пропущено. Окремий файл tests/test_database.py не входив до запуску. Перевірки Consumer навмисно включали дублікати та некоректні повідомлення. Результати не є повним аудитом безпеки або навантажувальним тестуванням. Відомі обмеження ACL залишаються актуальними.
+Результати 75 перевірок і чотирьох сценаріїв отримано саме в Kubernetes; вони не є повторним підрахунком 2449 перевірок ПЗ №4.
+
+### 22.7. Межі перевірки та безпека
+
+Під час фінальної інтеграції використано раніше розгорнуту інфраструктуру та наявні PVC. Додано Auth і Progress, перебудовано чотири образи застосунку й оновлено Deployments. Повторний запуск усієї інфраструктури на чистому кластері за наведеною інструкцією не проводився. Окремі dashboards Auth і Progress не підтверджено візуально в цьому фінальному тестуванні; їхні метрики доступні Prometheus.
+
+Конфігурація призначена для локального навчального середовища: по одній репліці, локальне сховище, доступ через port-forward, без підтвердженої високої доступності або production-hardening. Відомі обмеження ACL, зазначені в документації ПЗ №4, залишаються актуальними (зокрема довіра до параметра owner_id у службовій перевірці доступу та відсутність повного аудиту авторизації). Перевірка прапорця can_comment не є перевіркою реалізації коментарів.
+
+Не додавайте до Git справжні `.env`, `.env.k8s`, резервні копії БД, персональні дані чи локальні результати тестування. Не видаляйте Namespace або PVC для звичайного оновлення системи.
