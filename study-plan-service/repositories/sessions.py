@@ -282,6 +282,45 @@ def get_session(
 
 
 # ==========================================================
+# 4.1. ОТРИМАННЯ ФАКТИЧНОГО КОНТЕКСТУ СЕСІЇ
+# ==========================================================
+
+def get_session_context(
+    connection: Connection,
+    session_id: UUID
+) -> dict[str, Any] | None:
+    """Отримання власника та фактичного плану сесії."""
+
+    query = f"""
+        SELECT
+            ss.user_id,
+
+            COALESCE(
+                m.plan_id,
+                t.plan_id,
+                ss.plan_id
+            ) AS plan_id
+
+        {SESSION_FROM}
+
+        WHERE ss.id = %s
+    """
+
+    with connection.cursor(
+        row_factory=dict_row
+    ) as cursor:
+
+        cursor.execute(
+            query,
+            (session_id,)
+        )
+
+        return cursor.fetchone()
+
+
+
+
+# ==========================================================
 # 5. ЧАСТКОВЕ ОНОВЛЕННЯ
 # ==========================================================
 

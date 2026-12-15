@@ -122,6 +122,11 @@ def mock_service(mock_connection, task_record):
         ) as plans,
 
         patch(
+            "services.plan_access.repository",
+            plans
+        ),
+
+        patch(
             "services.tasks.subjects_repository"
         ) as subjects,
 
@@ -142,6 +147,7 @@ def mock_service(mock_connection, task_record):
             "id": PLAN_ID,
             "user_id": USER_ID
         }
+        plans.get_plan_owner_id.return_value = USER_ID
 
         subjects.get_subject.return_value = {
             "id": SUBJECT_ID,
@@ -153,11 +159,18 @@ def mock_service(mock_connection, task_record):
             "plan_id": PLAN_ID,
             "subject_id": SUBJECT_ID
         }
+        modules.get_module_plan_id.return_value = PLAN_ID
 
         links.plan_subject_exists.return_value = True
 
         repository.create_task.return_value = task_record
         repository.get_task.return_value = task_record
+
+        repository.get_task_context.return_value = {
+            "user_id": USER_ID,
+            "plan_id": PLAN_ID
+        }
+
         repository.update_task.return_value = task_record
 
         repository.list_tasks.return_value = (
@@ -919,6 +932,11 @@ def test_api_success(
     operation.assert_called_once()
 
     assert operation.call_args.kwargs["user_id"] == USER_ID
+    if target in ("list_tasks", "get_task"):
+
+        assert operation.call_args.kwargs["token"] == (
+            "test-token"
+        )
 
     if path == ITEM_PATH:
 

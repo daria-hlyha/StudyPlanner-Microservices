@@ -1,6 +1,6 @@
-import uuid
+﻿import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from database import Base
@@ -66,3 +66,23 @@ class RevokedToken(Base):
 
     jti = Column(UUID(as_uuid=True), primary_key=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class ResourceAccess(Base):
+    __tablename__ = "resource_access"
+    __table_args__ = (
+        UniqueConstraint("resource_id", "user_id", name="uq_resource_user_access"),
+        {"schema": "auth"},
+    )
+
+    access_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    resource_id = Column(UUID(as_uuid=True), nullable=False, index=True)  # логічний ID плану/розкладу зі study_plan
+    resource_type = Column(String(50), default="study_plan", nullable=False)
+    owner_id = Column(UUID(as_uuid=True), ForeignKey("auth.users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("auth.users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    role_id = Column(UUID(as_uuid=True), ForeignKey("auth.roles.role_id", ondelete="RESTRICT"), nullable=False)
+    granted_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    owner = relationship("User", foreign_keys=[owner_id])
+    target_user = relationship("User", foreign_keys=[user_id])
+    role = relationship("Role")

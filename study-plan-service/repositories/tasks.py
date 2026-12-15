@@ -258,6 +258,44 @@ def get_task(
 
 
 # ==========================================================
+# 4.1. ОТРИМАННЯ ФАКТИЧНОГО КОНТЕКСТУ ЗАВДАННЯ
+# ==========================================================
+
+def get_task_context(
+    connection: Connection,
+    task_id: UUID
+) -> dict[str, Any] | None:
+    """Отримання власника та фактичного плану завдання."""
+
+    query = f"""
+        SELECT
+            t.user_id,
+
+            COALESCE(
+                m.plan_id,
+                t.plan_id
+            ) AS plan_id
+
+        {TASK_FROM}
+
+        WHERE t.id = %s
+    """
+
+    with connection.cursor(
+        row_factory=dict_row
+    ) as cursor:
+
+        cursor.execute(
+            query,
+            (task_id,)
+        )
+
+        return cursor.fetchone()
+
+
+
+
+# ==========================================================
 # 5. ОНОВЛЕННЯ НАВЧАЛЬНОГО ЗАВДАННЯ
 # ==========================================================
 

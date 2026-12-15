@@ -13,6 +13,7 @@ import {
   Video,
   MapPin,
   UserRound,
+  Settings,
 } from 'lucide-react'
 
 import { Link } from 'react-router-dom'
@@ -25,6 +26,17 @@ import Modal from '../components/Modal.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import Pagination from '../components/Pagination.jsx'
+import DurationSettingsModal from '../components/study-plan/DurationSettingsModal.jsx'
+
+import {
+  getActivityDuration,
+  calculateEndTime,
+  calculateDuration,
+} from '../utils/duration.js'
+
+
+
+
 
 const PAGE_SIZE = 8
 
@@ -128,6 +140,18 @@ function safeMeetingUrl(value) {
 
 export default function ClassesPage() {
   const { token } = useAuth()
+
+  const [durationSettingsOpen, setDurationSettingsOpen] =
+  useState(false)
+
+  const [durationSettings, setDurationSettings] =
+    useState([])
+
+  const [openingCreate, setOpeningCreate] =
+    useState(false)
+
+  const [timeChangeMode, setTimeChangeMode] =
+    useState('keep_duration')
 
   const [classes, setClasses] = useState([])
   const [subjects, setSubjects] = useState([])
@@ -244,19 +268,73 @@ export default function ClassesPage() {
 
   // Створення та редагування
 
-  function openCreateModal() {
-    setEditingClass(null)
-    setForm(buildForm())
+  // Створення навчального заняття
+
+  async function openCreateModal() {
+    if (openingCreate) return
+
+    setOpeningCreate(true)
+    setMessage('')
     setFormError('')
-    setModalOpen(true)
+
+    try {
+      const response =
+        await studyPlanApi.getDurationSettings(token)
+
+      setDurationSettings(response.items)
+
+      setTimeChangeMode('keep_duration')
+
+      setEditingClass(null)
+      setForm(buildForm())
+      setModalOpen(true)
+
+    } catch (requestError) {
+      setMessage(
+        'Не вдалося завантажити налаштування тривалості: ' +
+        requestError.message
+      )
+
+    } finally {
+      setOpeningCreate(false)
+    }
   }
 
-  function openEditModal(item) {
-    setEditingClass(item)
-    setForm(buildForm(item))
+
+
+
+  // Редагування навчального заняття
+
+  async function openEditModal(item) {
+    if (openingCreate) return
+
+    setOpeningCreate(true)
+    setMessage('')
     setFormError('')
-    setModalOpen(true)
+
+    try {
+      const response =
+        await studyPlanApi.getDurationSettings(token)
+
+      setDurationSettings(response.items)
+
+      setTimeChangeMode('keep_duration')
+
+      setEditingClass(item)
+      setForm(buildForm(item))
+      setModalOpen(true)
+
+    } catch (requestError) {
+      setMessage(
+        'Не вдалося завантажити налаштування тривалості: ' +
+        requestError.message
+      )
+
+    } finally {
+      setOpeningCreate(false)
+    }
   }
+
 
   function closeModal() {
     if (!saving) {
@@ -265,16 +343,75 @@ export default function ClassesPage() {
     }
   }
 
+
+
   function handleFormChange(event) {
     const { name, value } = event.target
 
-    setForm((previous) => ({
-      ...previous,
-      [name]: value,
-    }))
+    setForm((previous) => {
+      const updated = {
+        ...previous,
+        [name]: value,
+      }
+
+      // 1. Зміна типу навчального заняття
+
+      if (name === 'class_type') {
+
+        const duration = getActivityDuration(
+          durationSettings,
+          'class_type',
+          updated.class_type
+        )
+
+        updated.end_at = calculateEndTime(
+          updated.start_at,
+          duration
+        )
+      }
+
+      // 2. Зміна часу початку заняття
+
+      if (name === 'start_at') {
+
+        // Режим збереження часу завершення
+
+        if (
+          timeChangeMode === 'keep_end' &&
+          previous.end_at
+        ) {
+          return updated
+        }
+
+        // Режим збереження тривалості
+
+        const previousDuration = calculateDuration(
+          previous.start_at,
+          previous.end_at
+        )
+
+        const configuredDuration = getActivityDuration(
+          durationSettings,
+          'class_type',
+          updated.class_type
+        )
+
+        const duration =
+          previousDuration ?? configuredDuration
+
+        updated.end_at = calculateEndTime(
+          updated.start_at,
+          duration
+        )
+      }
+
+      return updated
+    })
 
     setFormError('')
   }
+
+
 
   // Збереження заняття
 
@@ -408,6 +545,7 @@ export default function ClassesPage() {
 
       reloadData()
 
+
     } catch (requestError) {
       setDeleteError(requestError.message)
     } finally {
@@ -415,10 +553,24 @@ export default function ClassesPage() {
     }
   }
 
+  // Розрахунок фактичної тривалості заняття
+
+  const formDuration = calculateDuration(
+    form.start_at,
+    form.end_at
+  )
+
+  const configuredDuration = getActivityDuration(
+    durationSettings,
+    'class_type',
+    form.class_type
+  )
+
   return (
     <div className="page-stack">
 
       {/* Верхня панель */}
+
 
       <section className="resource-toolbar glass-panel">
 
@@ -442,15 +594,30 @@ export default function ClassesPage() {
 
         </div>
 
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={openCreateModal}
-          disabled={loading || Boolean(error)}
-        >
-          <Plus size={18} />
-          Додати заняття
-        </button>
+
+        <div className="duration-toolbar-actions">
+
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => setDurationSettingsOpen(true)}
+          >
+            <Settings size={18} />
+            Налаштування тривалості
+          </button>
+
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={openCreateModal}
+            disabled={loading || Boolean(error) || openingCreate}
+          >
+            <Plus size={18} />
+            Додати заняття
+          </button>
+
+        </div>
+
 
       </section>
 
@@ -728,15 +895,16 @@ export default function ClassesPage() {
 
                 <div className="resource-card-actions">
 
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title="Редагувати заняття"
-                    aria-label="Редагувати заняття"
-                    onClick={() => openEditModal(item)}
-                  >
-                    <Pencil size={16} />
-                  </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="Редагувати заняття"
+                  aria-label="Редагувати заняття"
+                  onClick={() => openEditModal(item)}
+                  disabled={openingCreate}
+                >
+                  <Pencil size={16} />
+                </button>
 
                   <button
                     type="button"
@@ -767,6 +935,18 @@ export default function ClassesPage() {
         </>
 
       )}
+
+
+      {/* Налаштування тривалості */}
+
+      {durationSettingsOpen && (
+        <DurationSettingsModal
+          token={token}
+          activityType="class_type"
+          onClose={() => setDurationSettingsOpen(false)}
+        />
+      )}
+
 
       {/* Створення та редагування */}
 
@@ -900,6 +1080,41 @@ export default function ClassesPage() {
 
               </label>
 
+
+              {/* Режим перерахунку часу заняття */}
+
+              <label className="form-field resource-field-wide">
+
+                <span>При зміні початку заняття</span>
+
+                <select
+                  value={timeChangeMode}
+                  onChange={(event) =>
+                    setTimeChangeMode(event.target.value)
+                  }
+                  disabled={saving}
+                >
+                  <option value="keep_duration">
+                    Зберігати тривалість заняття
+                  </option>
+
+                  <option
+                    value="keep_end"
+                    disabled={!form.end_at}
+                  >
+                    Зберігати час завершення
+                  </option>
+                </select>
+
+                <small>
+                  {timeChangeMode === 'keep_duration'
+                    ? 'Час завершення автоматично переноситься разом із початком заняття.'
+                    : 'Час завершення залишається незмінним, а тривалість перераховується.'}
+                </small>
+
+              </label>
+
+
               <label className="form-field">
 
                 <span>
@@ -918,6 +1133,7 @@ export default function ClassesPage() {
 
               </label>
 
+
               <label className="form-field">
 
                 <span>
@@ -935,7 +1151,22 @@ export default function ClassesPage() {
                   disabled={saving}
                 />
 
+
+                {formDuration !== null && (
+                  <small>
+                    Фактична тривалість: {formDuration} хв
+                  </small>
+                )}
+
+                {configuredDuration !== null && (
+                  <small>
+                    Налаштована тривалість: {configuredDuration} хв
+                  </small>
+                )}
+
+
               </label>
+
 
               <label className="form-field">
 

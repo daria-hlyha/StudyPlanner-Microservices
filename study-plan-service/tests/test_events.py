@@ -124,6 +124,11 @@ def mock_service(mock_connection, event_record):
         ) as plans,
 
         patch(
+            "services.plan_access.repository",
+            plans
+        ),
+
+        patch(
             "services.events.subjects_repository"
         ) as subjects,
 
@@ -132,8 +137,18 @@ def mock_service(mock_connection, event_record):
         ) as tasks,
 
         patch(
+            "services.plan_access.tasks_repository",
+            tasks
+        ),
+
+        patch(
             "services.events.modules_repository"
         ) as modules,
+
+        patch(
+            "services.plan_access.modules_repository",
+            modules
+        ),
 
         patch(
             "services.events.classes_repository"
@@ -153,6 +168,8 @@ def mock_service(mock_connection, event_record):
             "user_id": USER_ID
         }
 
+        plans.get_plan_owner_id.return_value = USER_ID
+
         subjects.get_subject.return_value = {
             "id": SUBJECT_ID,
             "user_id": USER_ID
@@ -166,11 +183,17 @@ def mock_service(mock_connection, event_record):
             "module_id": MODULE_ID
         }
 
+        tasks.get_task_context.return_value = {
+            "user_id": USER_ID,
+            "plan_id": PLAN_ID
+        }
+
         modules.get_module.return_value = {
             "id": MODULE_ID,
             "plan_id": PLAN_ID,
             "subject_id": SUBJECT_ID
         }
+        modules.get_module_plan_id.return_value = PLAN_ID
 
         classes.get_class.return_value = {
             "id": CLASS_ID,
@@ -183,6 +206,12 @@ def mock_service(mock_connection, event_record):
 
         repository.create_event.return_value = event_record
         repository.get_event.return_value = event_record
+
+        repository.get_event_context.return_value = {
+            "user_id": USER_ID,
+            "plan_id": PLAN_ID
+        }
+
         repository.update_event.return_value = event_record
 
         repository.list_events.return_value = (
@@ -766,13 +795,14 @@ def test_list_events(
 @pytest.mark.parametrize(
     "resource,operation,field,value",
     [
-        ("plans", "get_plan", "plan_id", PLAN_ID),
+        ("plans", "get_plan_owner_id", "plan_id", PLAN_ID),
         ("subjects", "get_subject", "subject_id", SUBJECT_ID),
-        ("tasks", "get_task", "task_id", TASK_ID),
+        ("tasks", "get_task_context", "task_id", TASK_ID),
         ("classes", "get_class", "class_id", CLASS_ID),
-        ("modules", "get_module", "module_id", MODULE_ID)
+        ("modules", "get_module_plan_id", "module_id", MODULE_ID)
     ]
 )
+
 def test_missing_filter_resource(
     mock_service,
     resource,
@@ -1101,6 +1131,12 @@ def test_api_success(
     operation.assert_called_once()
 
     assert operation.call_args.kwargs["user_id"] == USER_ID
+
+    if target in ("list_events", "get_event"):
+
+        assert operation.call_args.kwargs["token"] == (
+            "test-token"
+        )
 
     if path == ITEM_PATH:
 

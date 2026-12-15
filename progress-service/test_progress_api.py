@@ -225,9 +225,10 @@ def test_event_format():
     connection = get_rabbitmq_connection()
     try:
         channel = connection.channel()
-        channel.exchange_declare(exchange="progress_events", exchange_type="fanout", durable=True)
+        channel.exchange_declare(exchange="studyplanner.events", exchange_type="topic", durable=True)
         queue = channel.queue_declare(queue="", exclusive=True).method.queue
-        channel.queue_bind(exchange="progress_events", queue=queue)
+        channel.queue_bind(exchange="studyplanner.events", queue=queue,
+                           routing_key="progress.task.status_changed")
 
         request("PATCH", f"/tasks/{TASKS[7]}/status", {"status": "in_progress"})
 
@@ -239,11 +240,11 @@ def test_event_format():
                 break
             connection.sleep(0.25)
 
-        check("подія task_status_changed опублікована в progress_events", message is not None)
+        check("подія progress.task.status_changed опублікована в studyplanner.events", message is not None)
         check("формат події: event_id, event_type, event_version, occurred_at, source, data",
               set(message) == {"event_id", "event_type", "event_version",
                                "occurred_at", "source", "data"}
-              and message["event_type"] == "task_status_changed"
+              and message["event_type"] == "progress.task.status_changed"
               and message["source"] == "progress-service"
               and message["data"]["task_id"] == TASKS[7]
               and message["data"]["new_status"] == "in_progress")

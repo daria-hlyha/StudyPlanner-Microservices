@@ -520,19 +520,40 @@ function CalendarContent() {
     setFilters({ ...EMPTY_FILTERS })
   }
 
+
   async function openEditor(kind, id) {
     if (actionBusy || !calendarResources[kind]) return
+
     setActionBusy(true)
     setActionError('')
+
     try {
-      const record = await calendarResources[kind].get(token, id)
-      setEditor({ kind, record })
+      const record =
+        await calendarResources[kind].get(token, id)
+
+      let durationSettings = []
+
+      if (kind === 'class' || kind === 'session') {
+        const response =
+          await studyPlanApi.getDurationSettings(token)
+
+        durationSettings = response.items
+      }
+
+      setEditor({
+        kind,
+        record,
+        durationSettings,
+      })
+
     } catch (requestError) {
       setActionError(requestError.message)
+
     } finally {
       setActionBusy(false)
     }
   }
+
 
   function openDelete(kind, id, title) {
     if (!calendarResources[kind]) return
@@ -1083,7 +1104,20 @@ function CalendarContent() {
         error={actionError}
       />
 
-      {editor && <CalendarRecordEditor key={`${editor.kind}:${editor.record.id}`} kind={editor.kind} record={editor.record} token={token} dictionaries={dictionaries} onClose={() => setEditor(null)} onSaved={recordChanged} />}
+
+      {editor && (
+        <CalendarRecordEditor
+          key={`${editor.kind}:${editor.record.id}`}
+          kind={editor.kind}
+          record={editor.record}
+          token={token}
+          dictionaries={dictionaries}
+          durationSettings={editor.durationSettings}
+          onClose={() => setEditor(null)}
+          onSaved={recordChanged}
+        />
+      )}
+
 
       <ConfirmDialog
         open={Boolean(deletingRecord)}

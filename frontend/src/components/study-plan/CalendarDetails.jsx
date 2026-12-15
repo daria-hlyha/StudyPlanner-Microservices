@@ -46,6 +46,32 @@ function formatTime(value) {
   })
 }
 
+
+// Отримання календарної дати за київським часом
+
+function getDateKey(value) {
+  if (!value) return ''
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) {
+    return ''
+  }
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+
+  const get = (type) =>
+    parts.find((part) => part.type === type)?.value
+
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
+
 function safeUrl(value) {
   try {
     const url = new URL(value)
@@ -111,6 +137,13 @@ export default function CalendarDetails({
     details.meeting_url ?? details.event_url
   )
 
+const startDate = getDateKey(item?.start_at)
+const endDate = getDateKey(item?.end_at)
+
+const endsOnAnotherDay =
+  Boolean(startDate && endDate) &&
+  startDate !== endDate
+
   const timeLabel = item?.all_day
     ? 'Увесь день'
     : [
@@ -165,6 +198,14 @@ export default function CalendarDetails({
               label="Час"
               value={timeLabel}
             />
+
+            {endsOnAnotherDay && !item.all_day && (
+              <DetailRow
+                icon={CalendarDays}
+                label="Дата завершення"
+                value={formatDate(endDate)}
+              />
+            )}
 
             <DetailRow
               icon={Clock}

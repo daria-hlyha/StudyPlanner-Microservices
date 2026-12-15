@@ -361,3 +361,89 @@ def delete_subject(
             WHERE id = %s AND user_id = %s RETURNING id
         """, (subject_id, user_id))
         return cursor.fetchone() is not None
+
+
+# ==========================================================
+# 7. ОТРИМАННЯ ЗАВДАНЬ ДИСЦИПЛІНИ
+# ==========================================================
+
+def get_subject_task_ids(
+    connection: Connection,
+    user_id: UUID,
+    subject_id: UUID
+) -> list[UUID]:
+
+    """Отримання ідентифікаторів залежних завдань."""
+
+    with connection.cursor() as cursor:
+
+        cursor.execute(
+            """
+            SELECT t.id
+
+            FROM study_plan.study_tasks AS t
+
+            LEFT JOIN study_plan.study_modules AS m
+                ON m.id = t.module_id
+
+            WHERE t.user_id = %s
+
+              AND (
+                  t.subject_id = %s
+                  OR m.subject_id = %s
+              )
+
+            ORDER BY t.id
+            """,
+            (
+                user_id,
+                subject_id,
+                subject_id
+            )
+        )
+
+        return [
+            row[0]
+            for row in cursor.fetchall()
+        ]
+
+
+# ==========================================================
+# 8. ОТРИМАННЯ МОДУЛІВ ДИСЦИПЛІНИ
+# ==========================================================
+
+def get_subject_modules(
+    connection: Connection,
+    user_id: UUID,
+    subject_id: UUID
+) -> list[dict]:
+
+    """Отримання модулів, пов'язаних із дисципліною."""
+
+    with connection.cursor(
+        row_factory=dict_row
+    ) as cursor:
+
+        cursor.execute(
+            """
+            SELECT
+                m.id,
+                m.plan_id
+
+            FROM study_plan.study_modules AS m
+
+            JOIN study_plan.study_plans AS p
+                ON p.id = m.plan_id
+
+            WHERE p.user_id = %s
+              AND m.subject_id = %s
+
+            ORDER BY m.id
+            """,
+            (
+                user_id,
+                subject_id
+            )
+        )
+
+        return cursor.fetchall()

@@ -44,6 +44,12 @@ from services.common import (
     to_utc
 )
 
+from services.plan_access import (
+    resolve_read_context,
+    require_resource_view
+)
+
+
 
 CONTEXT_FIELDS = (
     "subject_id",
@@ -187,6 +193,7 @@ def create_session(
 # 3. ОТРИМАННЯ СПИСКУ НАВЧАЛЬНИХ СЕСІЙ
 # ==========================================================
 
+
 def list_sessions(
     user_id: UUID,
     pagination: PaginationParams,
@@ -197,7 +204,8 @@ def list_sessions(
     session_type: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
-    search: str | None = None
+    search: str | None = None,
+    token: str | None = None
 ) -> SessionListResponse:
 
     if date_from is not None:
@@ -224,57 +232,51 @@ def list_sessions(
                 READ ONLY
             """)
 
-        # Перевірка власності ресурсів-фільтрів
-        if plan_id is not None:
+        # 1. Визначення дозволеного контексту
+        owner_id, effective_plan_id = resolve_read_context(
+            connection=connection,
+            user_id=user_id,
+            plan_id=plan_id,
+            task_id=task_id,
+            module_id=module_id,
+            token=token
+        )
 
-            require_resource(
-                plans_repository.get_plan(
-                    connection=connection,
-                    user_id=user_id,
-                    plan_id=plan_id
-                ),
-                "Study plan not found"
-            )
-
+        # 2. Перевірка навчальної дисципліни
         if subject_id is not None:
+
+            if owner_id != user_id:
+
+                assigned = (
+                    plan_subjects_repository.plan_subject_exists(
+                        connection=connection,
+                        user_id=owner_id,
+                        plan_id=effective_plan_id,
+                        subject_id=subject_id
+                    )
+                )
+
+                if not assigned:
+                    raise NotFoundError(
+                        "Subject not found"
+                    )
 
             require_resource(
                 subjects_repository.get_subject(
                     connection=connection,
-                    user_id=user_id,
+                    user_id=owner_id,
                     subject_id=subject_id
                 ),
                 "Subject not found"
             )
 
-        if task_id is not None:
-
-            require_resource(
-                tasks_repository.get_task(
-                    connection=connection,
-                    user_id=user_id,
-                    task_id=task_id
-                ),
-                "Study task not found"
-            )
-
-        if module_id is not None:
-
-            require_resource(
-                modules_repository.get_module(
-                    connection=connection,
-                    user_id=user_id,
-                    module_id=module_id
-                ),
-                "Study module not found"
-            )
-
+        # 3. Отримання дозволених навчальних сесій
         items, total = repository.list_sessions(
             connection=connection,
-            user_id=user_id,
+            user_id=owner_id,
             limit=pagination.limit,
             offset=pagination.offset,
-            plan_id=plan_id,
+            plan_id=effective_plan_id,
             subject_id=subject_id,
             task_id=task_id,
             module_id=module_id,
@@ -298,16 +300,42 @@ def list_sessions(
 # 4. ОТРИМАННЯ ОКРЕМОЇ НАВЧАЛЬНОЇ СЕСІЇ
 # ==========================================================
 
+
 def get_session(
     user_id: UUID,
-    session_id: UUID
+    session_id: UUID,
+    token: str | None = None
 ) -> SessionResponse:
 
     with get_connection() as connection:
 
-        result = repository.get_session(
+        with connection.cursor() as cursor:
+
+            cursor.execute("""
+                SET TRANSACTION
+                ISOLATION LEVEL REPEATABLE READ,
+                READ ONLY
+            """)
+
+        # 1. Визначення фактичного контексту
+        context = repository.get_session_context(
+            connection=connection,
+            session_id=session_id
+        )
+
+        # 2. Перевірка права перегляду
+        owner_id = require_resource_view(
             connection=connection,
             user_id=user_id,
+            context=context,
+            not_found_message="Study session not found",
+            token=token
+        )
+
+        # 3. Отримання дозволеної сесії
+        result = repository.get_session(
+            connection=connection,
+            user_id=owner_id,
             session_id=session_id
         )
 
@@ -316,10 +344,11 @@ def get_session(
             "Study session not found"
         )
 
-        response = SessionResponse.model_validate(result)
+        response = SessionResponse.model_validate(
+            result
+        )
 
     return response
-
 
 # ==========================================================
 # 5. ЧАСТКОВЕ ОНОВЛЕННЯ НАВЧАЛЬНОЇ СЕСІЇ

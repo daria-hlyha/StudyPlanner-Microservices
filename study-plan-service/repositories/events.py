@@ -408,6 +408,44 @@ def get_event(
 
 
 # ==========================================================
+# 4.1. ОТРИМАННЯ ФАКТИЧНОГО КОНТЕКСТУ ПОДІЇ
+# ==========================================================
+
+def get_event_context(
+    connection: Connection,
+    event_id: UUID
+) -> dict[str, Any] | None:
+    """Отримання власника та фактичного плану події."""
+
+    query = f"""
+        SELECT
+            e.user_id,
+
+            COALESCE(
+                m.plan_id,
+                t.plan_id,
+                e.plan_id
+            ) AS plan_id
+
+        {EVENT_FROM}
+
+        WHERE e.id = %s
+    """
+
+    with connection.cursor(
+        row_factory=dict_row
+    ) as cursor:
+
+        cursor.execute(
+            query,
+            (event_id,)
+        )
+
+        return cursor.fetchone()
+
+
+
+# ==========================================================
 # 5. ЧАСТКОВЕ ОНОВЛЕННЯ ВАЖЛИВОЇ ПОДІЇ
 # ==========================================================
 

@@ -15,6 +15,7 @@ from fastapi import (
 
 from dependencies import (
     CurrentUserId,
+    CurrentAuthenticatedUser,
     Pagination
 )
 
@@ -101,8 +102,9 @@ def create_task(
         }
     }
 )
+
 def read_tasks(
-    user_id: CurrentUserId,
+    current_user: CurrentAuthenticatedUser,
     pagination: Pagination,
 
     plan_id: UUID | None = None,
@@ -127,15 +129,15 @@ def read_tasks(
 ):
 
     return service.list_tasks(
-        user_id=user_id,
+        user_id=current_user.user_id,
         pagination=pagination,
         plan_id=plan_id,
         subject_id=subject_id,
         module_id=module_id,
         task_type=task_type,
-        search=search
+        search=search,
+        token=current_user.token
     )
-
 
 # ==========================================================
 # 4. ОТРИМАННЯ ОКРЕМОГО ЗАВДАННЯ
@@ -154,14 +156,14 @@ def read_tasks(
 )
 def read_task(
     task_id: UUID,
-    user_id: CurrentUserId
+    current_user: CurrentAuthenticatedUser
 ):
 
     return service.get_task(
-        user_id=user_id,
-        task_id=task_id
+        user_id=current_user.user_id,
+        task_id=task_id,
+        token=current_user.token
     )
-
 
 # ==========================================================
 # 5. ЧАСТКОВЕ ОНОВЛЕННЯ

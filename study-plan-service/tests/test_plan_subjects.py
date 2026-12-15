@@ -95,6 +95,11 @@ def mock_service(
         ) as plans,
 
         patch(
+            "services.plan_access.repository",
+            plans
+        ),
+
+        patch(
             "services.plan_subjects.subjects_repository"
         ) as subjects,
 
@@ -107,6 +112,7 @@ def mock_service(
             "id": PLAN_ID,
             "user_id": USER_ID
         }
+        plans.get_plan_owner_id.return_value = USER_ID
 
         subjects.get_subject.return_value = {
             **subject_record,
@@ -189,9 +195,8 @@ def test_service_list_plan_subjects(
         )
     )
 
-    mock_service["plans"].get_plan.assert_called_once_with(
+    mock_service["plans"].get_plan_owner_id.assert_called_once_with(
         connection=mock_connection,
-        user_id=USER_ID,
         plan_id=PLAN_ID
     )
 
@@ -236,11 +241,12 @@ def test_service_empty_list(mock_service):
     assert result.total == 0
 
 
+
 def test_service_list_plan_not_found(mock_service):
 
     mock_service[
         "plans"
-    ].get_plan.return_value = None
+    ].get_plan_owner_id.return_value = None
 
     with pytest.raises(
         NotFoundError,
@@ -575,6 +581,7 @@ def test_api_success(
         )
 
         assert arguments["pagination"] == PaginationParams()
+        assert arguments["token"] == "test-token"
 
     else:
 

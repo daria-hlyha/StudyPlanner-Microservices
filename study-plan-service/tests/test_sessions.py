@@ -121,6 +121,11 @@ def mock_service(mock_connection, session_record):
         ) as plans,
 
         patch(
+            "services.plan_access.repository",
+            plans
+        ),
+
+        patch(
             "services.sessions.subjects_repository"
         ) as subjects,
 
@@ -129,8 +134,18 @@ def mock_service(mock_connection, session_record):
         ) as tasks,
 
         patch(
+            "services.plan_access.tasks_repository",
+            tasks
+        ),
+
+        patch(
             "services.sessions.modules_repository"
         ) as modules,
+
+        patch(
+            "services.plan_access.modules_repository",
+            modules
+        ),
 
         patch(
             "services.sessions.plan_subjects_repository"
@@ -146,6 +161,8 @@ def mock_service(mock_connection, session_record):
             "user_id": USER_ID
         }
 
+        plans.get_plan_owner_id.return_value = USER_ID
+
         subjects.get_subject.return_value = {
             "id": SUBJECT_ID,
             "user_id": USER_ID
@@ -159,16 +176,28 @@ def mock_service(mock_connection, session_record):
             "module_id": MODULE_ID
         }
 
+        tasks.get_task_context.return_value = {
+            "user_id": USER_ID,
+            "plan_id": PLAN_ID
+        }
+
         modules.get_module.return_value = {
             "id": MODULE_ID,
             "plan_id": PLAN_ID,
             "subject_id": SUBJECT_ID
         }
 
+        modules.get_module_plan_id.return_value = PLAN_ID
+
         links.plan_subject_exists.return_value = True
 
         repository.create_session.return_value = session_record
         repository.get_session.return_value = session_record
+        repository.get_session_context.return_value = {
+            "user_id": USER_ID,
+            "plan_id": PLAN_ID
+        }
+
         repository.update_session.return_value = session_record
 
         repository.list_sessions.return_value = (
@@ -573,12 +602,13 @@ def test_list_sessions(
 @pytest.mark.parametrize(
     "resource,operation,field,value",
     [
-        ("plans", "get_plan", "plan_id", PLAN_ID),
+        ("plans", "get_plan_owner_id", "plan_id", PLAN_ID),
         ("subjects", "get_subject", "subject_id", SUBJECT_ID),
-        ("tasks", "get_task", "task_id", TASK_ID),
-        ("modules", "get_module", "module_id", MODULE_ID)
+        ("tasks", "get_task_context", "task_id", TASK_ID),
+        ("modules", "get_module_plan_id", "module_id", MODULE_ID)
     ]
 )
+
 def test_missing_filter_resource(
     mock_service,
     resource,
@@ -1000,6 +1030,11 @@ def test_api_success(
     operation.assert_called_once()
 
     assert operation.call_args.kwargs["user_id"] == USER_ID
+    if target in ("list_sessions", "get_session"):
+
+        assert operation.call_args.kwargs["token"] == (
+            "test-token"
+        )
 
     if path == ITEM_PATH:
 

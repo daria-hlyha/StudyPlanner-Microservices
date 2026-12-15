@@ -2,7 +2,7 @@ import json
 import os
 from http.client import HTTPException as HTTPClientError
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import UUID
 
@@ -91,3 +91,56 @@ def verify_token_with_auth_service(token: str, user_id: UUID, token_id: UUID,
         raise auth_unavailable() from None
 
     validate_auth_response(payload, user_id, token_id)
+
+
+# ---------- Спільний доступ до навчальних планів (ПЗ № 4) ----------
+
+# Перевірка прав через Auth Service (ролі owner / viewer / commenter).
+# Права не дублюються в Progress Service: джерело правди — Auth Service.
+ACCESS_CHECK_PATH = "/api/v1/roles/access/check"
+
+
+def check_plan_access(plan_id: UUID, user_id: UUID, owner_id: UUID) -> dict:
+    base_url, timeout = get_auth_settings()
+    query = urlencode({"resource_id": str(plan_id), "user_id": str(user_id),
+                       "owner_id": str(owner_id)})
+    request = Request(
+        url=f"{base_url}{ACCESS_CHECK_PATH}?{query}",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    opener = build_opener(ProxyHandler({}), NoRedirectHandler())
+
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            raw = response.read(MAX_RESPONSE_SIZE + 1)
+    except HTTPError as error:
+        status_code = error.code
+        error.close()
+        # Маршрут відсутній або доступ заборонено: доступу немає
+        if status_code in {401, 403, 404}:
+            return {"has_access": False, "can_view": False, "can_edit": False, "role": None}
+        raise auth_unavailable() from None
+    except (URLError, OSError, HTTPClientError):
+        raise auth_unavailable() from None
+
+    if len(raw) > MAX_RESPONSE_SIZE:
+        raise auth_unavailable()
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):
+        raise auth_unavailable() from None
+    if not isinstance(payload, dict):
+        raise auth_unavailable()
+
+    # Відповідь має стосуватися саме запитаного плану й користувача
+    if payload.get("resource_id") not in (None, str(plan_id)) \
+            or payload.get("user_id") not in (None, str(user_id)):
+        raise auth_unavailable()
+
+    return {
+        "has_access": payload.get("has_access") is True,
+        "can_view": payload.get("can_view") is True,
+        "can_edit": payload.get("can_edit") is True,
+        "role": payload.get("role"),
+    }
